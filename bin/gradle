@@ -8,7 +8,8 @@
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
-image=synchordia-build:jdk21
+# tagged by the Dockerfile's content, so an edit to it builds a new image
+image=synchordia-build:$(sha1sum "$here/docker/build.Dockerfile" | cut -c1-12)
 if ! $docker image inspect "$image" > /dev/null 2>&1; then
   $docker build -t "$image" -f "$here/docker/build.Dockerfile" "$here/docker"
 fi
