@@ -3,7 +3,8 @@
 # the calling user, the Gradle cache and the Android SDK kept in named volumes between runs.
 #   bin/gradle testDebugUnitTest
 #   bin/gradle assembleDebug
-# DOCKER overrides the docker command (DOCKER="sudo docker" where the socket needs root).
+# DOCKER overrides the docker command (DOCKER="sudo docker" where the socket needs root); SRC
+# builds another checkout (a worktree of a fix branch for upstream) with this toolchain.
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
@@ -12,7 +13,7 @@ if ! $docker image inspect "$image" > /dev/null 2>&1; then
   $docker build -t "$image" -f "$here/docker/build.Dockerfile" "$here/docker"
 fi
 exec $docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$here:/src" -w /src \
+  -v "${SRC:-$here}:/src" -w /src \
   -v synchordia-gradle:/gradle -e GRADLE_USER_HOME=/gradle -e HOME=/gradle \
   -v synchordia-sdk:/opt/android-sdk \
   "$image" ./gradlew "$@"
