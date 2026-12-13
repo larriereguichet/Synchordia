@@ -8,6 +8,7 @@
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
+# absolute: docker -v takes a relative path for the name of a volume
 src=$(cd "${SRC:-$here}" && pwd)
 # the image and its SDK volume are named by the Dockerfile's content: an edit to it builds a new
 # image, and a new volume seeded from it (a volume takes the image's content only when created)

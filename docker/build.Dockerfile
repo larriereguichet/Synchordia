@@ -1,7 +1,8 @@
 # build.Dockerfile: the toolchain that builds and tests Synchordia, run by bin/gradle.
 # JDK 21 (the app's source and target level) and Google's command-line tools; Gradle's Android
 # plugin downloads the SDK platform and build tools it needs into $ANDROID_HOME, a named volume
-# seeded from this image, so they are fetched once.
+# seeded from this image (bin/gradle names it by this file's content), so they are fetched once
+# per version of this file.
 FROM eclipse-temurin:21-jdk-noble
 
 ARG CMDLINE_TOOLS=17093898
