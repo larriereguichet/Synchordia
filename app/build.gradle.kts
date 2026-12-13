@@ -45,6 +45,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         debug {
+            // Synchordia's debug build sits next to an installed Chora, never in its place
+            applicationIdSuffix = ".dev"
             isDebuggable = false
             isProfileable = true
         }
