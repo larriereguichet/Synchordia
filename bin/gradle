@@ -8,13 +8,16 @@
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 docker=${DOCKER:-docker}
-# tagged by the Dockerfile's content, so an edit to it builds a new image
-image=synchordia-build:$(sha1sum "$here/docker/build.Dockerfile" | cut -c1-12)
+src=$(cd "${SRC:-$here}" && pwd)
+# the image and its SDK volume are named by the Dockerfile's content: an edit to it builds a new
+# image, and a new volume seeded from it (a volume takes the image's content only when created)
+tag=$(cksum < "$here/docker/build.Dockerfile" | cut -d' ' -f1)
+image=synchordia-build:$tag
 if ! $docker image inspect "$image" > /dev/null 2>&1; then
   $docker build -t "$image" -f "$here/docker/build.Dockerfile" "$here/docker"
 fi
 exec $docker run --rm --user "$(id -u):$(id -g)" \
-  -v "${SRC:-$here}:/src" -w /src \
+  -v "$src:/src" -w /src \
   -v synchordia-gradle:/gradle -e GRADLE_USER_HOME=/gradle -e HOME=/gradle \
-  -v synchordia-sdk:/opt/android-sdk \
+  -v "synchordia-sdk-$tag:/opt/android-sdk" \
   "$image" ./gradlew "$@"
