@@ -62,11 +62,30 @@ private val WORD = Regex("""[\p{L}\p{N}']+""")
 
 private fun wordsOf(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()
 
-/** The song's lines that are sung: not a {directive}, a # comment, or a blank line. */
-private fun sungLines(chordPro: String): List<String> =
-    chordPro.lines().map { it.trim() }.filter { line ->
-        line.isNotEmpty() && !line.startsWith("{") && !line.startsWith("#")
+/**
+ * The song's lines in the order they are sung: the last chorus again at each {chorus}, and no other
+ * {directive}, # comment or blank line.
+ */
+private fun sungLines(chordPro: String): List<String> {
+    val sung = mutableListOf<String>()
+    var chorus = mutableListOf<String>()
+    var inChorus = false
+    for (line in chordPro.lines().map { it.trim() }) {
+        when (DIRECTIVE.matchEntire(line)?.groupValues?.get(1)) {
+            "start_of_chorus", "soc" -> { chorus = mutableListOf(); inChorus = true }
+            "end_of_chorus", "eoc" -> inChorus = false
+            "chorus" -> sung += chorus
+            null -> if (line.isNotEmpty() && !line.startsWith("#")) {
+                sung += line
+                if (inChorus) chorus += line
+            }
+        }
     }
+    return sung
+}
+
+/** A {directive}, its name captured: {chorus: Last time} is a chorus. */
+private val DIRECTIVE = Regex("""\{\s*([\w-]+).*}""")
 
 /** A line's chords, each with its place in the line's text once the chords are taken out. */
 private fun chordsOf(line: String): List<Pair<String, Int>> {

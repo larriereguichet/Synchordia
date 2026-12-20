@@ -96,6 +96,33 @@ class TimedChordsTest {
     }
 
     @Test
+    fun aChorusIsSungAgainWhereverTheSongCallsIt() {
+        val song = """
+            {start_of_chorus}
+            [C]Sing it low, [F]sing it slow
+            {end_of_chorus}
+            [G]Under a paper moon
+            {chorus}
+            [A]Over a river
+            {chorus: Last time}
+        """.trimIndent()
+        val lyrics = listOf(
+            SyncedLine(startMs = 10_000, text = "Sing it low, sing it slow"),
+            SyncedLine(startMs = 14_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 18_000, text = "Sing it low, sing it slow"),
+            SyncedLine(startMs = 22_000, text = "Over a river"),
+            SyncedLine(startMs = 26_000, text = "Sing it low, sing it slow"),
+        )
+
+        val chorus = { at: Long, f: Long -> listOf(TimedChord("C", at), TimedChord("F", f)) }
+        assertEquals(
+            chorus(10_000, 12_080) + TimedChord("G", 14_000) + chorus(18_000, 20_080) +
+                TimedChord("A", 22_000) + chorus(26_000, 26_000),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
     fun twoUnrelatedLinesInTheSamePlaceAreNotPaired() {
         val song = "[G]Under a paper moon\n[E]A line the lyrics forgot\n[A]Over a river"
         val lyrics = listOf(
