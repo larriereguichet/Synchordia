@@ -65,4 +65,62 @@ class TimedChordsTest {
             timedChords(song, lyrics),
         )
     }
+
+    @Test
+    fun aSungLineTheLyricsLackIsSkippedWithoutShiftingTheOthers() {
+        val song = "[G]Under a paper moon\n[E]A line the lyrics forgot\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
+    fun aLyricsLineTheSongLacksIsPassedOver() {
+        val song = "[G]Under a paper moon\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 14_000, text = "Oh, oh, oh"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
+    fun twoUnrelatedLinesInTheSamePlaceAreNotPaired() {
+        val song = "[G]Under a paper moon\n[E]A line the lyrics forgot\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 14_000, text = "Oh, oh, oh"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
+    fun linesMatchDespiteAFewDifferentWords() {
+        val song = "[G]Under the paper moon\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon, yeah"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
 }

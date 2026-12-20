@@ -12,10 +12,55 @@ data class TimedChord(val chord: String, val atMs: Long)
 private val CHORD = Regex("""\[([^\]]+)]""")
 
 fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> =
-    sungLines(chordPro).zip(lyrics).flatMapIndexed { i, (line, synced) ->
-        val endMs = lyrics.getOrNull(i + 1)?.startMs
-        chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, synced, endMs)) }
+    align(sungLines(chordPro), lyrics).flatMap { (line, j) ->
+        val endMs = lyrics.getOrNull(j + 1)?.startMs
+        chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, lyrics[j], endMs)) }
     }
+
+/**
+ * Pairs each sung line with the index of the synced line whose words it shares, in order, for the
+ * most likeness overall; a line that matches none, on either side, is left out.
+ */
+private fun align(song: List<String>, lyrics: List<SyncedLine>): List<Pair<String, Int>> {
+    val a = song.map { wordsOf(CHORD.replace(it, "")) }
+    val b = lyrics.map { wordsOf(it.text) }
+    fun match(i: Int, j: Int) = likeness(a[i], b[j]).takeIf { it >= MATCH }
+    // best[i][j]: the most likeness song[i..] and lyrics[j..] can reach together
+    val best = Array(a.size + 1) { DoubleArray(b.size + 1) }
+    for (i in a.indices.reversed()) for (j in b.indices.reversed()) {
+        best[i][j] = maxOf(best[i + 1][j], best[i][j + 1], match(i, j)?.plus(best[i + 1][j + 1]) ?: 0.0)
+    }
+    val pairs = mutableListOf<Pair<String, Int>>()
+    var i = 0
+    var j = 0
+    while (i < a.size && j < b.size) {
+        val m = match(i, j)
+        when {
+            m != null && best[i][j] == m + best[i + 1][j + 1] -> pairs += song[i++] to j++
+            best[i][j] == best[i + 1][j] -> i++
+            else -> j++
+        }
+    }
+    return pairs
+}
+
+/** The share of their words two lines have in common, from 0 to 1. */
+private fun likeness(a: List<String>, b: List<String>): Double {
+    if (a.isEmpty() || b.isEmpty()) return 0.0
+    val left = b.groupingBy { it }.eachCount().toMutableMap()
+    val common = a.count { w ->
+        val n = left[w] ?: 0
+        if (n > 0) left[w] = n - 1
+        n > 0
+    }
+    return 2.0 * common / (a.size + b.size)
+}
+
+private const val MATCH = 0.5
+
+private val WORD = Regex("""[\p{L}\p{N}']+""")
+
+private fun wordsOf(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()
 
 /** The song's lines that are sung: not a {directive}, a # comment, or a blank line. */
 private fun sungLines(chordPro: String): List<String> =
