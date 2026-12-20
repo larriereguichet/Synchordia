@@ -12,9 +12,15 @@ data class TimedChord(val chord: String, val atMs: Long)
 private val CHORD = Regex("""\[([^\]]+)]""")
 
 fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> =
-    chordPro.lines().zip(lyrics).flatMapIndexed { i, (line, synced) ->
+    sungLines(chordPro).zip(lyrics).flatMapIndexed { i, (line, synced) ->
         val endMs = lyrics.getOrNull(i + 1)?.startMs
         chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, synced, endMs)) }
+    }
+
+/** The song's lines that are sung: not a {directive}, a # comment, or a blank line. */
+private fun sungLines(chordPro: String): List<String> =
+    chordPro.lines().map { it.trim() }.filter { line ->
+        line.isNotEmpty() && !line.startsWith("{") && !line.startsWith("#")
     }
 
 /** A line's chords, each with its place in the line's text once the chords are taken out. */

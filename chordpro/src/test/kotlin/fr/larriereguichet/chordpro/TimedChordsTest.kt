@@ -42,4 +42,27 @@ class TimedChordsTest {
             timedChords(song, lyrics),
         )
     }
+
+    @Test
+    fun directivesCommentsAndBlankLinesAreNotSungLines() {
+        val song = """
+            {title: Paper Moon}
+            {capo: 2}
+            # verse one
+
+            [G]Under a paper moon
+
+            {comment: softly}
+            [A]Over a river
+        """.trimIndent()
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
 }
