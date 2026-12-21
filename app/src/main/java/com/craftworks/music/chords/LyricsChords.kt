@@ -25,12 +25,10 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<PlacedChord> {
     if (sheet == null || lyrics.syncType == SyncType.NONE) return emptyList()
     val synced = lyrics.lines.map { line ->
         val sung = line.lines.filter { it.role == LyricsRole.MAIN }.ifEmpty { line.lines }
-        val words = sung.flatMap { it.words.orEmpty() }
         SyncedLine(
             startMs = line.startMs.toLong(),
-            // from the words when they are timed: a background lyric's text is not its words' (Chora's toLyrics)
-            text = if (words.isEmpty()) sung.joinToString(" ") { it.text } else words.joinToString("") { it.text },
-            words = words.map { TimedWord(it.startMs.toLong(), it.text) },
+            text = sung.joinToString(" ") { it.text },
+            words = sung.flatMap { it.words.orEmpty() }.map { TimedWord(it.startMs.toLong(), it.text) },
         )
     }
     return placedChords(sheet, synced, songEndMs)
