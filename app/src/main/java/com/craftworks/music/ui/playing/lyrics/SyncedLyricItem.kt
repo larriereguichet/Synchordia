@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -29,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.craftworks.music.chords.ChordOver
+import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.ui.playing.NowPlayingAlignment
@@ -45,8 +46,8 @@ fun SyncedLyricItem(
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
-    /** The chords over each part of the line, by its index, when the song has a chord sheet. */
-    chords: List<List<ChordOver>>? = null,
+    /** The chords sung on the line, when the song has a chord sheet. */
+    chords: List<LyricChord>? = null,
     onClick: () -> Unit = {},
 ) {
     val lyricAlpha: Float by animateFloatAsState(
@@ -121,7 +122,7 @@ fun SyncedLyricItem(
                 val style = if (isMain || !lyric.lines.any { it.role == LyricsRole.MAIN }) MaterialTheme.typography.headlineMediumEmphasized
                     else MaterialTheme.typography.titleLargeEmphasized
                 val textColor = color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f)
-                val onPart = chords?.getOrNull(part).orEmpty()
+                val onPart = remember(chords, part) { chords?.filter { it.part == part }.orEmpty() }
 
                 if (onPart.isNotEmpty()) {
                     ChordedText(line.text, onPart, style, textColor, color, lyricsAlignment)

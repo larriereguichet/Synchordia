@@ -17,7 +17,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.craftworks.music.chords.ChordNow
-import com.craftworks.music.chords.ChordOver
+import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.chords.chordsOver
 import com.craftworks.music.chords.piecesOf
 import com.craftworks.music.ui.playing.NowPlayingAlignment
@@ -69,14 +69,14 @@ fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit) {
 @Composable
 fun ChordedText(
     text: String,
-    chords: List<ChordOver>,
+    chords: List<LyricChord>,
     style: TextStyle,
     textColor: Color,
     chordColor: Color,
     alignment: NowPlayingAlignment,
 ) {
-    val pieces = remember(text, chords) { piecesOf(text, chords) }
-    val over = remember(pieces, chords) { chordsOver(pieces, chords) }
+    val words = remember(text, chords) { piecesOf(text, chords) }
+    val over = remember(words, chords) { chordsOver(words.flatten(), chords) }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = when (alignment) {
@@ -85,25 +85,16 @@ fun ChordedText(
             NowPlayingAlignment.RIGHT -> Arrangement.End
         },
     ) {
-        wordsOf(pieces).forEach { word ->
+        var piece = 0
+        words.forEach { word ->
             // a word's pieces kept together, as a chord inside one cuts it
             Row {
-                word.forEach { i ->
-                    ChordAbove(over[i], chordColor) {
-                        Text(text = pieces[i], style = style, fontWeight = FontWeight.SemiBold, color = textColor)
+                word.forEach { text ->
+                    ChordAbove(over[piece++], chordColor) {
+                        Text(text = text, style = style, fontWeight = FontWeight.SemiBold, color = textColor)
                     }
                 }
             }
         }
     }
-}
-
-/** The indexes of [pieces] grouped by word, a word ending with a piece that ends with a space. */
-private fun wordsOf(pieces: List<String>): List<List<Int>> {
-    val words = mutableListOf(mutableListOf<Int>())
-    pieces.forEachIndexed { i, piece ->
-        words.last() += i
-        if (piece.lastOrNull()?.isWhitespace() == true && i < pieces.lastIndex) words += mutableListOf<Int>()
-    }
-    return words
 }

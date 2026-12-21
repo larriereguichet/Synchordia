@@ -42,7 +42,7 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.craftworks.music.chords.ChordOver
+import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.chords.chordsOver
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
@@ -64,8 +64,8 @@ fun WordSyncedLyricItem(
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
-    /** The chords over each part of the line, by its index, when the song has a chord sheet. */
-    chords: List<List<ChordOver>>? = null,
+    /** The chords sung on the line, when the song has a chord sheet. */
+    chords: List<LyricChord>? = null,
     onClick: () -> Unit = {},
 ) {
 
@@ -140,7 +140,7 @@ fun WordSyncedLyricItem(
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {
             lyric.lines.forEachIndexed { part, line ->
-                val onPart = chords?.getOrNull(part).orEmpty()
+                val onPart = remember(chords, part) { chords?.filter { it.part == part }.orEmpty() }
                 val chordOver = remember(line.words, onPart) {
                     if (onPart.isEmpty()) null else chordsOver(line.words.orEmpty().map { it.text }, onPart)
                 }

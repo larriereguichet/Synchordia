@@ -1,14 +1,13 @@
 package com.craftworks.music.chords
 
-import fr.larriereguichet.chordpro.PlacedChord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChordNowTest {
     private val chords = listOf(
-        PlacedChord("Em", 0, null, null),
-        PlacedChord("G", 12_000, 0, 0),
-        PlacedChord("D", 13_000, 0, 8),
+        LyricChord("Em", 0),
+        LyricChord("G", 12_000, 0),
+        LyricChord("D", 13_000, 0, offset = 8),
     )
 
     @Test
@@ -23,7 +22,7 @@ class ChordNowTest {
 
     @Test
     fun beforeTheFirstChordNoneIsPlaying() {
-        val late = listOf(PlacedChord("G", 12_000, 0, 0))
+        val late = listOf(LyricChord("G", 12_000, 0))
 
         assertEquals(ChordNow(current = null, next = "G"), chordAt(late, positionMs = 3_000))
     }

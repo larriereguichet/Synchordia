@@ -63,7 +63,6 @@ import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.chords.chordAt
-import com.craftworks.music.chords.chordsOverLines
 import com.craftworks.music.chords.chordsOf
 import com.craftworks.music.ui.playing.lyrics.ChordBar
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
@@ -152,7 +151,7 @@ fun LyricsView(
             .onFailure { Log.w("LyricsView", "Chords not shown", it) }
             .getOrDefault(emptyList())
     }
-    val chordsOver = remember(lyrics, chords) { chordsOverLines(lyrics.lines, chords) }
+    val chordsByLine = remember(chords) { chords.filter { it.line != null }.groupBy { it.line!! } }
     // a state of its own, so that the chord bar recomposes only when the chord changes
     val chordNow by remember(chords) { derivedStateOf { chordAt(chords, currentPositionLyrics.toLong()) } }
 
@@ -458,7 +457,7 @@ fun LyricsView(
                                         color = color,
                                         lyricsAnimationSpeed = lyricsAnimationSpeed,
                                         lyricsAlignment = alignment,
-                                        chords = chordsOver[index],
+                                        chords = chordsByLine[index],
                                         onClick = {
                                             mediaController?.seekTo(lyric.startMs.toLong())
                                             currentPositionLyrics = lyric.startMs
@@ -476,7 +475,7 @@ fun LyricsView(
                                         color = color,
                                         lyricsAnimationSpeed = lyricsAnimationSpeed,
                                         lyricsAlignment = alignment,
-                                        chords = chordsOver[index],
+                                        chords = chordsByLine[index],
                                         onClick = {
                                             mediaController?.seekTo(lyric.startMs.toLong())
                                             currentPositionLyrics = lyric.startMs

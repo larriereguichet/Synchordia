@@ -10,7 +10,6 @@ import com.craftworks.music.data.providers.media.subsonic.SubsonicCue
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCueLine
 import com.craftworks.music.data.providers.media.subsonic.SubsonicLine
 import com.craftworks.music.data.providers.media.subsonic.SubsonicStructuredLyrics
-import fr.larriereguichet.chordpro.PlacedChord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -58,7 +57,7 @@ class LyricsChordsTest {
         val lyrics = listOf(synced, sheet).toLyricsWithChordSheet().single()
 
         assertEquals(
-            listOf(PlacedChord("G", 1_000, line = 0, offset = 0), PlacedChord("D", 2_500, line = 0, offset = 14)),
+            listOf(LyricChord("G", 1_000, line = 0, offset = 0), LyricChord("D", 2_500, line = 0, offset = 14)),
             chordsOf(lyrics, songEndMs = 60_000),
         )
     }
@@ -81,11 +80,14 @@ class LyricsChordsTest {
                 ),
             ),
         )
-        val lyrics = listOf(split, sheet.copy(line = listOf(SubsonicLine(value = "Under a [D]b"))))
+        val lyrics = listOf(split, sheet.copy(line = listOf(SubsonicLine(value = "Under[C] a [D]b"))))
             .toLyricsWithChordSheet().single()
 
-        // on "b", the 9th character of "Under a b", and sung when "b" is
-        assertEquals(listOf(PlacedChord("D", 3_000, line = 0, offset = 8)), chordsOf(lyrics, songEndMs = 60_000))
+        // on its parts "Under", "(ooh)", "a", "(ah)", "b": D on "b", and sung when it is; C, on the
+        // space between two, on the word after it
+        val chords = chordsOf(lyrics, songEndMs = 60_000)
+        assertEquals(listOf(2 to 0, 4 to 0), chords.map { it.part to it.offset })
+        assertEquals(3_000L, chords.last().atMs)
     }
 
     @Test
@@ -97,6 +99,6 @@ class LyricsChordsTest {
             chordPro = "[G]Under a paper moon",
         )
 
-        assertEquals(emptyList<PlacedChord>(), chordsOf(lyrics, songEndMs = 60_000))
+        assertEquals(emptyList<LyricChord>(), chordsOf(lyrics, songEndMs = 60_000))
     }
 }
