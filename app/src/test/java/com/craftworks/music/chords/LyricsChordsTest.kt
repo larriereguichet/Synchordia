@@ -5,6 +5,7 @@ import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.SyncType
+import com.craftworks.music.data.model.SyncedWord
 import com.craftworks.music.data.providers.media.subsonic.SubsonicAgent
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCue
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCueLine
@@ -83,11 +84,25 @@ class LyricsChordsTest {
         val lyrics = listOf(split, sheet.copy(line = listOf(SubsonicLine(value = "Under[C] a [D]b"))))
             .toLyricsWithChordSheet().single()
 
-        // on its parts "Under", "(ooh)", "a", "(ah)", "b": D on "b", and sung when it is; C, on the
-        // space between two, on the word after it
+        // on its parts "Under", "(ooh)", "a", "(ah)", "b": D on "b", and sung when it is; C, written
+        // before the word "a", on it
         val chords = chordsOf(lyrics, songEndMs = 60_000)
         assertEquals(listOf(2 to 0, 4 to 0), chords.map { it.part to it.offset })
         assertEquals(3_000L, chords.last().atMs)
+    }
+
+    @Test
+    fun theChordsOfWordSyncedLyricsAreOnTheirWordsText() {
+        // what is shown, the words, may differ from the part's text: a TTML part's has no spaces
+        val words = listOf(SyncedWord("Under ", 1_000, null), SyncedWord("a ", 2_000, null), SyncedWord("moon", 3_000, null))
+        val lyrics = Lyrics(
+            syncType = SyncType.WORD,
+            source = LyricSource.MEDIA_PROVIDER,
+            lines = listOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric("Underamoon", words)))),
+            chordPro = "Under a [D]moon",
+        )
+
+        assertEquals(listOf(LyricChord("D", 3_000, line = 0, offset = 8)), chordsOf(lyrics, songEndMs = 60_000))
     }
 
     @Test

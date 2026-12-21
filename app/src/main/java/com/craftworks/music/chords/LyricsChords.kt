@@ -1,5 +1,6 @@
 package com.craftworks.music.chords
 
+import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
@@ -28,10 +29,13 @@ data class LyricChord(val chord: String, val atMs: Long, val line: Int? = null, 
 
 /**
  * The indexes of the parts of a line its chords are sung on: its main ones, or all of them when it
- * has none. Joined by a space, their texts make the one the sheet's lines are matched against.
+ * has none. Joined by a space, their [shown] texts make the one the sheet's lines are matched against.
  */
 private fun LyricsLine.sungParts(): List<Int> =
     lines.indices.filter { lines[it].role == LyricsRole.MAIN }.ifEmpty { lines.indices.toList() }
+
+/** A part's text as shown, which a chord's offset is into: its words when it has some, as a TTML part's text lacks its spaces. */
+private fun Lyric.shown(): String = words?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: text
 
 /** The chords of the lyrics' sheet, placed on their lines; none without a sheet or synced lyrics. */
 fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
@@ -49,17 +53,17 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
                 TimedWord(word.startMs.toLong(), if (joined) word.text + " " else word.text)
             }
         }
-        SyncedLine(line.startMs.toLong(), sung.joinToString(" ") { it.text }, words)
+        SyncedLine(line.startMs.toLong(), sung.joinToString(" ") { it.shown() }, words)
     }
     return placedChords(sheet, synced, songEndMs).map { placed ->
         val line = placed.line
         val offset = placed.offset
         if (line == null || offset == null) return@map LyricChord(placed.chord, placed.atMs)
-        // back from the joined text to its parts: each owns its text, the space after it going
-        // to the next, before its first word
+        // back from the joined text to its parts: each owns its text and the space after it, which
+        // the chord is timed with
         val sung = sungParts[line]
-        val starts = sung.runningFold(0) { start, part -> start + lyrics.lines[line].lines[part].text.length + 1 }
-        val k = sung.indices.firstOrNull { offset < starts[it + 1] - 1 } ?: sung.lastIndex
+        val starts = sung.runningFold(0) { start, part -> start + lyrics.lines[line].lines[part].shown().length + 1 }
+        val k = sung.indices.firstOrNull { offset < starts[it + 1] } ?: sung.lastIndex
         LyricChord(placed.chord, placed.atMs, line, sung[k], (offset - starts[k]).coerceAtLeast(0))
     }
 }
@@ -73,34 +77,30 @@ fun chordAt(chords: List<LyricChord>, positionMs: Long): ChordNow {
     return ChordNow(chords.getOrNull(next - 1)?.chord, chords.getOrNull(next)?.chord)
 }
 
-/** Where a chord at [offset] in [text] sits: on the first letter at or after it, or at the end. */
-private fun landing(text: String, offset: Int): Int =
-    (offset until text.length).firstOrNull { !text[it].isWhitespace() } ?: text.length
-
 /**
  * [text] cut into its words, their spaces kept at their ends, and each word into the pieces a chord
- * sits over: cut again where one of [chords] falls inside it.
+ * sits over: cut again where one of [chords] falls, inside it, on its space, or after the text's
+ * end, where an empty piece holds it.
  */
 fun piecesOf(text: String, chords: List<LyricChord>): List<List<String>> {
     val wordStarts = (1 until text.length).filter { text[it - 1].isWhitespace() && !text[it].isWhitespace() }
-    val chordCuts = chords.map { landing(text, it.offset) }
+    val chordCuts = chords.map { it.offset.coerceAtMost(text.length) }
     return (listOf(0) + wordStarts).zip(wordStarts + text.length) { from, to ->
-        val cuts = chordCuts.filter { it in from + 1 until to }.distinct().sorted()
+        val last = if (to == text.length) to else to - 1
+        val cuts = chordCuts.filter { it in from + 1..last }.distinct().sorted()
         (listOf(from) + cuts).zip(cuts + to) { a, b -> text.substring(a, b) }
     }
 }
 
 /**
- * The chord over each of the [pieces] a text is made of, or null: those landing on it, joined,
+ * The chord over each of the [pieces] a text is made of, or null: those falling on it, joined,
  * a chord after the text's end being over its last piece.
  */
 fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> {
-    val text = pieces.joinToString("")
-    val ends = pieces.runningFold(0) { end, piece -> end + piece.length }.drop(1)
+    val starts = pieces.runningFold(0) { start, piece -> start + piece.length }.dropLast(1)
     val over = List(pieces.size) { mutableListOf<String>() }
     chords.forEach { chord ->
-        val at = landing(text, chord.offset)
-        val piece = ends.indexOfFirst { at < it }.takeIf { it >= 0 } ?: pieces.lastIndex
+        val piece = starts.indexOfLast { it <= chord.offset }
         if (piece >= 0) over[piece] += chord.chord
     }
     return over.map { it.takeIf { it.isNotEmpty() }?.joinToString(" ") }

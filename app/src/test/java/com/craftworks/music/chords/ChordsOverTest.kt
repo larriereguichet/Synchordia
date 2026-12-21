@@ -28,12 +28,13 @@ class ChordsOverTest {
     }
 
     @Test
-    fun aChordOnASpaceIsOverTheWordAfterIt() {
+    fun aChordOnASpaceIsBetweenTheWords() {
+        // struck at the end of the word before, which the space belongs to
         val c = on(5, "C")
         val pieces = piecesOf("Under a moon", listOf(c))
 
-        assertEquals(listOf(listOf("Under "), listOf("a "), listOf("moon")), pieces)
-        assertEquals(listOf(null, "C", null), chordsOver(pieces.flatten(), listOf(c)))
+        assertEquals(listOf(listOf("Under", " "), listOf("a "), listOf("moon")), pieces)
+        assertEquals(listOf(null, "C", null, null), chordsOver(pieces.flatten(), listOf(c)))
     }
 
     @Test
@@ -43,7 +44,16 @@ class ChordsOverTest {
     }
 
     @Test
-    fun aChordAfterTheLastWordIsOverIt() {
+    fun aChordAfterTheLastWordIsAfterIt() {
+        val pieces = piecesOf("moon", listOf(on(4, "D")))
+
+        assertEquals(listOf(listOf("moon", "")), pieces)
+        assertEquals(listOf(null, "D"), chordsOver(pieces.flatten(), listOf(on(4, "D"))))
+    }
+
+    @Test
+    fun aChordAfterTheLastSyllableIsOverIt() {
+        // word-synced lyrics, which are not cut
         assertEquals(listOf("D"), chordsOver(listOf("moon"), listOf(on(4, "D"))))
     }
 }
