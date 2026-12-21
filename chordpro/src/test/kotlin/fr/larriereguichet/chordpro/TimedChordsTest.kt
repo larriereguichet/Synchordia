@@ -175,7 +175,7 @@ class TimedChordsTest {
     fun aChordWrittenAgainstABarLineIsStillPlayed() {
         val song = """
             {start_of_grid}
-            |G . |:D . :|| C .|.
+            |G . ||D . || C .|.
             {end_of_grid}
             [G]Under a paper moon
         """.trimIndent()
@@ -184,6 +184,104 @@ class TimedChordsTest {
         assertEquals(
             listOf(
                 TimedChord("G", 0), TimedChord("D", 2_000), TimedChord("C", 4_000), TimedChord("G", 6_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aRepeatIsPlayedTwice() {
+        val song = """
+            {start_of_grid}
+            | C . |:G . | D . :|| A .|.
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("C", 0), TimedChord("G", 2_000), TimedChord("D", 4_000), TimedChord("G", 6_000),
+                TimedChord("D", 8_000), TimedChord("A", 10_000), TimedChord("G", 12_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aRepeatGoesBackOverItsLines() {
+        val song = """
+            {start_of_grid}
+            |: G . | D . |
+            | A . :|
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 2_000), TimedChord("A", 4_000), TimedChord("G", 6_000),
+                TimedChord("D", 8_000), TimedChord("A", 10_000), TimedChord("G", 12_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun anEndRepeatWithoutAStartGoesBackToTheGridsStart() {
+        val song = """
+            {start_of_grid}
+            | G . | D . :|
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 8_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 2_000), TimedChord("G", 4_000), TimedChord("D", 6_000),
+                TimedChord("G", 8_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun eachEndingIsPlayedOnItsTimeThroughTheRepeat() {
+        val song = """
+            {start_of_grid}
+            |: G . | D . |1 A . :|2 E . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        // the first ending the first time through, the second after the repeat
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 2_000), TimedChord("A", 4_000), TimedChord("G", 6_000),
+                TimedChord("D", 8_000), TimedChord("E", 10_000), TimedChord("G", 12_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun anEndingCanBeMarkedAsItIsInChordProsSpecification() {
+        // "|2>", the ending's number then ">"
+        val song = """
+            {start_of_grid}
+            |: G . |1> A . :|2> E . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 8_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("A", 2_000), TimedChord("G", 4_000), TimedChord("E", 6_000),
+                TimedChord("G", 8_000),
             ),
             timedChords(song, lyrics, SONG_END),
         )

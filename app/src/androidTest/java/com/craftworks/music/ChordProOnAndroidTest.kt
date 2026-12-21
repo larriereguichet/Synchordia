@@ -23,7 +23,7 @@ class ChordProOnAndroidTest {
             {title: A Paper Moon}
             {capo-guitar: 2}
             {start_of_grid}
-            |: G . D~A . :|
+            |: G . |1 D~A . :|2 C . |
             {end_of_grid}
             [G]Under a [*soft]paper [D]moon
         """.trimIndent()
@@ -31,11 +31,13 @@ class ChordProOnAndroidTest {
 
         assertEquals(
             listOf(
-                PlacedChord("G", 0, null, null), PlacedChord("D", 4_000, null, null),
-                PlacedChord("A", 5_000, null, null), PlacedChord("G", 8_000, 0, 0),
+                PlacedChord("G", 0, null, null), PlacedChord("D", 2_000, null, null),
+                PlacedChord("A", 2_500, null, null), PlacedChord("G", 4_000, null, null),
+                PlacedChord("C", 6_000, null, null), PlacedChord("G", 8_000, 0, 0),
                 PlacedChord("D", 11_111, 0, 14),
             ),
-            // the grid over the 4 beats before the line; D at 14 of its 18 characters, until the song ends
+            // the grid repeated, its first ending once, over the 8 beats before the line; D at 14 of
+            // its 18 characters, until the song ends
             placedChords(sheet, lyrics, songEndMs = 12_000),
         )
         assertEquals(2, sheetInfo(sheet).capo)

@@ -249,35 +249,53 @@ private fun lyricsLine(line: String): SongLine {
 }
 
 /**
- * A grid's lines, read one after the other: between its bar lines, whatever their kind, each symbol is
- * a beat: a chord, or "." or "/" holding the chord before, or several sharing it ("G~D", "~D" holding
- * before D); "%" plays the last measure again, "%%" the last two. Text before the first bar line or
- * after the last is a margin note. A repeat is played once, as written.
+ * A grid's lines, read one after the other: between its bar lines each symbol is a beat: a chord, or
+ * "." or "/" holding the chord before, or several sharing it ("G~D", "~D" holding before D); "%"
+ * plays the last measure again, "%%" the last two. Text before the first bar line or after the last
+ * is a margin note. A repeat's end, ":|", plays again what came since its start, "|:", or else since
+ * the last repeat or the grid's start, its endings left out: the first, "|1", played the first time
+ * through, the next, "|2", after the repeat.
  */
 private class Grid {
-    /** Each beat of a measure, as its share of chords, a null one holding the chord before. */
+    /** Each measure played, as its beats: each beat's share of chords, a null one holding the chord before. */
     private val measures = mutableListOf<List<List<String?>>>()
+    /** What a repeat's end plays again. */
+    private var repeated = mutableListOf<List<List<String?>>>()
+    /** Whether the measures read are an ending, which a repeat does not play again. */
+    private var inEnding = false
 
     fun line(line: String): SongLine {
-        val tokens = line.replace(BAR, " | ").trim().split(SPACES)
+        val tokens = BAR.replace(line) { " ${it.value} " }.trim().split(SPACES)
+        val bars = tokens.indices.filter { BAR.matches(tokens[it]) }
         val beats = mutableListOf<List<String?>>()
         var measure = mutableListOf<List<String?>>()
-        fun close(played: List<List<String?>>) {
+        fun play(played: List<List<String?>>, again: Boolean = false) {
             beats += played
             measures += played
+            if (!again && !inEnding) repeated += played
         }
-        for (token in tokens.subList(tokens.indexOf("|").coerceAtLeast(0), tokens.lastIndexOf("|") + 1)) {
+        for (token in if (bars.isEmpty()) emptyList() else tokens.subList(bars.first(), bars.last() + 1)) {
             when {
-                token == "|" -> if (measure.isNotEmpty()) {
-                    close(measure)
+                BAR.matches(token) -> {
+                    if (measure.isNotEmpty()) play(measure)
                     measure = mutableListOf()
+                    if (token.startsWith(":")) {
+                        repeated.toList().forEach { play(it, again = true) }
+                        repeated = mutableListOf()
+                        inEnding = false
+                    }
+                    if (token.endsWith(":")) {
+                        repeated = mutableListOf()
+                        inEnding = false
+                    }
+                    if (token.any { it.isDigit() }) inEnding = true
                 }
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
                 token == "%%" -> {
                     val lastTwo = measures.takeLast(2)
-                    if (measure.isNotEmpty()) close(measure)
+                    if (measure.isNotEmpty()) play(measure)
                     measure = mutableListOf()
-                    lastTwo.forEach(::close)
+                    lastTwo.forEach { play(it) }
                 }
                 else -> measure += token.split('~').map { it.takeUnless { it.isEmpty() || it == "." || it == "/" } }
             }
@@ -291,8 +309,8 @@ private class Grid {
 
 private val SPACES = Regex("""\s+""")
 
-/** A bar line of any kind, its repeat marks or volta number included: "|", "||", "|:", ":|", "|.", "|2>". */
-private val BAR = Regex(""":?\|\|?[.:]?(?:\d+>)?""")
+/** A bar line of any kind, its repeat marks or ending's number included: "|", "||", "|:", ":|", "|.", "|2", "|2>". */
+private val BAR = Regex(""":?\|\|?[.:]?(?:\d+>?)?""")
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are
