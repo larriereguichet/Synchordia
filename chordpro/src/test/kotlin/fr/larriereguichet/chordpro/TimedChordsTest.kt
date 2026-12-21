@@ -154,16 +154,18 @@ class TimedChordsTest {
     fun chordsSharingABeatSplitIt() {
         val song = """
             {start_of_grid}
-            | G~D . C . |
+            | G~D . C .~A |
             {end_of_grid}
             [G]Under a paper moon
         """.trimIndent()
         val lyrics = listOf(SyncedLine(startMs = 8_000, text = "Under a paper moon"))
 
-        // 4 beats until the first line, two seconds each; D takes the second half of G's beat
+        // 4 beats until the first line, two seconds each; D takes the second half of G's beat, A of
+        // the last beat, its first half holding C
         assertEquals(
             listOf(
-                TimedChord("G", 0), TimedChord("D", 1_000), TimedChord("C", 4_000), TimedChord("G", 8_000),
+                TimedChord("G", 0), TimedChord("D", 1_000), TimedChord("C", 4_000), TimedChord("A", 7_000),
+                TimedChord("G", 8_000),
             ),
             timedChords(song, lyrics, SONG_END),
         )

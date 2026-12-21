@@ -235,24 +235,23 @@ private fun lyricsLine(line: String): SongLine {
 
 /**
  * A grid's lines, read one after the other: between its bar lines, whatever their kind, each symbol is
- * a beat: a chord, chords sharing it ("G~D"), or "." or "/" holding the chord before; "%" plays the
+ * a beat: a chord, or "." or "/" holding the chord before, or several sharing it ("G~D"); "%" plays the
  * last measure again, "%%" the last two. Text before the first bar line or after the last is a margin
  * note.
  */
 private class Grid {
-    /** Each beat of a measure, as the chords struck on it, none when it holds the chord before. */
-    private val measures = mutableListOf<List<List<String>>>()
+    /** Each beat of a measure, as its share of chords, a null one holding the chord before. */
+    private val measures = mutableListOf<List<List<String?>>>()
 
     fun line(line: String): SongLine {
         val tokens = line.replace(BAR, " | ").trim().split(SPACES)
-        val bars = tokens.indices.filter { tokens[it] == "|" }
-        val beats = mutableListOf<List<String>>()
-        var measure = mutableListOf<List<String>>()
-        fun close(played: List<List<String>>) {
+        val beats = mutableListOf<List<String?>>()
+        var measure = mutableListOf<List<String?>>()
+        fun close(played: List<List<String?>>) {
             beats += played
             measures += played
         }
-        for (token in tokens.subList(bars.firstOrNull() ?: 0, (bars.lastOrNull() ?: -1) + 1)) {
+        for (token in tokens.subList(tokens.indexOf("|").coerceAtLeast(0), tokens.lastIndexOf("|") + 1)) {
             when {
                 token == "|" -> if (measure.isNotEmpty()) {
                     close(measure)
@@ -265,12 +264,11 @@ private class Grid {
                     measure = mutableListOf()
                     lastTwo.forEach(::close)
                 }
-                token == "." || token == "/" -> measure += emptyList<String>()
-                else -> measure += token.split('~')
+                else -> measure += token.split('~').map { it.takeUnless { it == "." || it == "/" } }
             }
         }
         val chords = beats.flatMapIndexed { beat, cell ->
-            cell.mapIndexed { k, chord -> Placed(chord, at = 0, beat + k.toDouble() / cell.size) }
+            cell.mapIndexedNotNull { k, chord -> chord?.let { Placed(it, at = 0, beat + k.toDouble() / cell.size) } }
         }
         return SongLine(null, chords, beats.size)
     }
