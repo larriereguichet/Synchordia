@@ -1,0 +1,76 @@
+package com.craftworks.music.chords
+
+import com.craftworks.music.data.model.LyricSource
+import com.craftworks.music.data.model.Lyrics
+import com.craftworks.music.data.model.LyricsLine
+import com.craftworks.music.data.model.Lyric
+import com.craftworks.music.data.model.SyncType
+import com.craftworks.music.data.providers.media.subsonic.SubsonicCue
+import com.craftworks.music.data.providers.media.subsonic.SubsonicCueLine
+import com.craftworks.music.data.providers.media.subsonic.SubsonicLine
+import com.craftworks.music.data.providers.media.subsonic.SubsonicStructuredLyrics
+import fr.larriereguichet.chordpro.PlacedChord
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+// The lyrics here are invented: this repository is public, a real song's words are not ours to publish.
+class LyricsChordsTest {
+    private val synced = SubsonicStructuredLyrics(
+        lang = "xxx",
+        synced = true,
+        line = listOf(SubsonicLine(1_000, "Under a paper moon"), SubsonicLine(5_000, "Over a sea")),
+        cueLine = listOf(
+            SubsonicCueLine(
+                start = 1_000, end = 5_000, index = 0, value = "Under a paper moon",
+                cue = listOf(
+                    SubsonicCue(1_000, 1_500, 0, 5), SubsonicCue(1_500, 2_000, 6, 7),
+                    SubsonicCue(2_000, 2_500, 8, 13), SubsonicCue(2_500, 5_000, 14, 17),
+                ),
+            ),
+            SubsonicCueLine(
+                start = 5_000, end = 8_000, index = 1, value = "Over a sea",
+                cue = listOf(SubsonicCue(5_000, 6_000, 0, 4), SubsonicCue(6_000, 7_000, 5, 6), SubsonicCue(7_000, 8_000, 7, 9)),
+            ),
+        ),
+    )
+    private val sheet = SubsonicStructuredLyrics(
+        lang = "chordpro",
+        synced = false,
+        line = listOf(SubsonicLine(value = "{capo: 2}"), SubsonicLine(value = "[G]Under a paper [D]moon")),
+    )
+
+    @Test
+    fun theChordSheetEntryIsTakenOutOfTheLyricsAndJoinsThem() {
+        val lyrics = listOf(synced, sheet).toLyricsWithChordSheet()
+
+        assertEquals(1, lyrics.size)
+        assertEquals("{capo: 2}\n[G]Under a paper [D]moon", lyrics.single().chordPro)
+    }
+
+    @Test
+    fun withoutASheetTheLyricsHaveNoChords() {
+        assertEquals(listOf(null), listOf(synced).toLyricsWithChordSheet().map { it.chordPro })
+    }
+
+    @Test
+    fun aSheetsChordsArePlacedOnTheWordsOfTheSyncedLines() {
+        val lyrics = listOf(synced, sheet).toLyricsWithChordSheet().single()
+
+        assertEquals(
+            listOf(PlacedChord("G", 1_000, line = 0, offset = 0), PlacedChord("D", 2_500, line = 0, offset = 14)),
+            chordsOf(lyrics, songEndMs = 60_000),
+        )
+    }
+
+    @Test
+    fun unsyncedLyricsTimeNoChord() {
+        val lyrics = Lyrics(
+            syncType = SyncType.NONE,
+            source = LyricSource.MEDIA_PROVIDER,
+            lines = listOf(LyricsLine(startMs = -1, lines = listOf(Lyric("Under a paper moon")))),
+            chordPro = "[G]Under a paper moon",
+        )
+
+        assertEquals(emptyList<PlacedChord>(), chordsOf(lyrics, songEndMs = 60_000))
+    }
+}

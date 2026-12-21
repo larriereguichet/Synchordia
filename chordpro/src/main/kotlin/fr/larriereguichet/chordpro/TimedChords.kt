@@ -13,6 +13,12 @@ data class TimedWord(val startMs: Long, val text: String)
 data class TimedChord(val chord: String, val atMs: Long)
 
 /**
+ * A chord, the moment it sounds and where to show it: on the synced line at [line], above its
+ * character at [offset]; both null for a chord no line sings, an intro's or a solo's.
+ */
+data class PlacedChord(val chord: String, val atMs: Long, val line: Int?, val offset: Int?)
+
+/**
  * A line of the song as it is played: its lyrics, null for a grid's line, which is never sung; its
  * chords; and how many beats it lasts when no synced line times it, a lyrics line's chords counting
  * one beat each.
@@ -29,10 +35,14 @@ private val CHORD = Regex("""\[([^\]]+)]""")
  * time between the synced lines around it, as an intro or a solo is played; from halfway between the
  * last chord of the line before and the next line when no time is left between them.
  */
-fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): List<TimedChord> {
+fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): List<TimedChord> =
+    placedChords(chordPro, lyrics, songEndMs).map { TimedChord(it.chord, it.atMs) }
+
+/** Each chord of the song, timed as [timedChords] times it, and placed on its synced line if it has one. */
+fun placedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): List<PlacedChord> {
     val song = sungLines(chordPro)
     val endsMs = endsOf(lyrics, songEndMs)
-    val timed = mutableListOf<TimedChord>()
+    val timed = mutableListOf<PlacedChord>()
     val unsung = mutableListOf<SongLine>()
     var lastChordMs = 0L
     var freeFromMs = 0L
@@ -50,7 +60,7 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): Li
         timed += line.chords.map {
             val at = offsetIn(lyrics[j].text, line.text.orEmpty(), it.at)
             latestMs = maxOf(latestMs, timeAt(at, lyrics[j], endsMs[j]).coerceIn(startMs, endsMs[j]))
-            TimedChord(it.chord, latestMs)
+            PlacedChord(it.chord, latestMs, line = j, offset = at)
         }
         lastChordMs = latestMs
         freeFromMs = endsMs[j]
@@ -98,11 +108,13 @@ private fun endsOf(lyrics: List<SyncedLine>, songEndMs: Long): List<Long> {
 }
 
 /** The chords of [lines], one after the other, each at its beat, spread from [fromMs] until [toMs]. */
-private fun spread(lines: List<SongLine>, fromMs: Long, toMs: Long): List<TimedChord> {
+private fun spread(lines: List<SongLine>, fromMs: Long, toMs: Long): List<PlacedChord> {
     val beats = lines.sumOf { it.beats }
     var beatsBefore = 0
     return lines.flatMap { line ->
-        line.chords.map { TimedChord(it.chord, fromMs + ((toMs - fromMs) * (beatsBefore + it.beat) / beats).roundToLong()) }
+        line.chords.map {
+            PlacedChord(it.chord, fromMs + ((toMs - fromMs) * (beatsBefore + it.beat) / beats).roundToLong(), null, null)
+        }
             .also { beatsBefore += line.beats }
     }
 }

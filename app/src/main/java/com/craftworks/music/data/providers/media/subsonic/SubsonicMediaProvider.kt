@@ -1,5 +1,6 @@
 package com.craftworks.music.data.providers.media.subsonic
 
+import com.craftworks.music.chords.toLyricsWithChordSheet
 import android.content.Context
 import com.craftworks.music.BuildConfig
 import com.craftworks.music.R
@@ -515,7 +516,7 @@ open class SubsonicMediaProvider : MediaProvider() {
         return service.getLyricsBySongId(songId, true)
             .subsonicResponse.lyricsList?.structuredLyrics
             ?.filter { it.kind == "main" || it.kind == null }
-            ?.map { it.toLyrics() }.orEmpty()
+            ?.toLyricsWithChordSheet().orEmpty()
     }
 
     override suspend fun getMusicFolderList(): List<MusicFolder> {

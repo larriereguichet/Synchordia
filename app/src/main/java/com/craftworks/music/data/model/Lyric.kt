@@ -55,7 +55,9 @@ data class Lyrics(
     val source: LyricSource,
     val credit: LyricSourceCredit? = null,
     val lines: List<LyricsLine>,
-    val agents: List<LyricsAgent> = emptyList()
+    val agents: List<LyricsAgent> = emptyList(),
+    /** The song's ChordPro sheet, when the server has one beside it, to time its chords on these lyrics. */
+    val chordPro: String? = null,
 )
 @Stable
 data class LyricsLine(

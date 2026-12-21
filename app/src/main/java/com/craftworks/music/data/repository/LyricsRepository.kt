@@ -65,9 +65,11 @@ class LyricsRepository @Inject constructor(
                         }
                     }.awaitAll().filterNotNull()
 
-                    LyricsState.lyrics.value = results.firstOrNull { it.syncType == SyncType.WORD }
+                    val best = results.firstOrNull { it.syncType == SyncType.WORD }
                         ?: results.firstOrNull { it.syncType == SyncType.LINE }
                         ?: results.firstOrNull { it.lines.isNotEmpty() }
+                    // the server's chord sheet goes with whichever lyrics win: its lines are matched by their words
+                    LyricsState.lyrics.value = best?.copy(chordPro = results.firstNotNullOfOrNull { it.chordPro })
 
                     LyricsState.loading.value = false
                 }
