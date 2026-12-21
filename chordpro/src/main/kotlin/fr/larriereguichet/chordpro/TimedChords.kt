@@ -260,13 +260,14 @@ private class Grid {
     /** Each measure played, as its beats: each beat's share of chords, a null one holding the chord before. */
     private val measures = mutableListOf<List<List<String?>>>()
     /** What a repeat's end plays again. */
-    private var repeated = mutableListOf<List<List<String?>>>()
+    private val repeated = mutableListOf<List<List<String?>>>()
     /** Whether the measures read are an ending, which a repeat does not play again. */
     private var inEnding = false
 
     fun line(line: String): SongLine {
         val tokens = BAR.replace(line) { " ${it.value} " }.trim().split(SPACES)
-        val bars = tokens.indices.filter { BAR.matches(tokens[it]) }
+        val first = tokens.indexOfFirst { BAR.matches(it) }
+        val last = tokens.indexOfLast { BAR.matches(it) }
         val beats = mutableListOf<List<String?>>()
         var measure = mutableListOf<List<String?>>()
         fun play(played: List<List<String?>>, again: Boolean = false) {
@@ -274,18 +275,17 @@ private class Grid {
             measures += played
             if (!again && !inEnding) repeated += played
         }
-        for (token in if (bars.isEmpty()) emptyList() else tokens.subList(bars.first(), bars.last() + 1)) {
+        fun close() {
+            if (measure.isNotEmpty()) play(measure)
+            measure = mutableListOf()
+        }
+        for (token in tokens.subList(first.coerceAtLeast(0), last + 1)) {
             when {
                 BAR.matches(token) -> {
-                    if (measure.isNotEmpty()) play(measure)
-                    measure = mutableListOf()
-                    if (token.startsWith(":")) {
-                        repeated.toList().forEach { play(it, again = true) }
-                        repeated = mutableListOf()
-                        inEnding = false
-                    }
-                    if (token.endsWith(":")) {
-                        repeated = mutableListOf()
+                    close()
+                    if (token.startsWith(":")) repeated.forEach { play(it, again = true) }
+                    if (':' in token) {
+                        repeated.clear()
                         inEnding = false
                     }
                     if (token.any { it.isDigit() }) inEnding = true
@@ -293,8 +293,7 @@ private class Grid {
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
                 token == "%%" -> {
                     val lastTwo = measures.takeLast(2)
-                    if (measure.isNotEmpty()) play(measure)
-                    measure = mutableListOf()
+                    close()
                     lastTwo.forEach { play(it) }
                 }
                 else -> measure += token.split('~').map { it.takeUnless { it.isEmpty() || it == "." || it == "/" } }
