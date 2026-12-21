@@ -392,6 +392,8 @@ fun TvNowPlaying(
 
                 if (metadata?.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                     PlaybackProgressSlider(iconTextColor, mediaController)
+
+                ChoraMediaLibraryService.getInstance()?.player?.let { JamControls(it, iconTextColor, Modifier.padding(bottom = 24.dp)) }
             }
         }
     }

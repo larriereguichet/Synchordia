@@ -1,5 +1,8 @@
 package com.craftworks.music.player
 
+import com.craftworks.music.jam.JamState
+import com.craftworks.music.jam.replayGainVolume
+
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -11,7 +14,6 @@ import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.ui.util.fastFilter
 import androidx.core.content.ContextCompat
-import androidx.core.math.MathUtils.clamp
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -99,7 +101,6 @@ import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
-import kotlin.math.pow
 import kotlin.time.Duration.Companion.seconds
 
 /*
@@ -359,11 +360,9 @@ class ChoraMediaLibraryService : MediaLibraryService() {
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                // Apply ReplayGain
-                player.volume = clamp(
-                    (10f.pow(((mediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f) / 20f))),
-                    0f,
-                    1f
+                // Apply ReplayGain, or silence in a jam
+                player.volume = JamState.jam.value.volume(
+                    replayGainVolume(mediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f)
                 )
                 Log.d("REPLAY GAIN", "Setting ReplayGain to ${player.volume}")
 

@@ -59,6 +59,8 @@ import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.chords.chordAt
+import com.craftworks.music.jam.JamState
+import com.craftworks.music.jam.realTimeMs
 import com.craftworks.music.ui.playing.lyrics.ChordBar
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
@@ -557,5 +559,6 @@ private fun getNextUpdateDelay(currentTime: Int, lyrics: List<Int>): Long {
         .firstOrNull { it > currentTime }
         ?: return 1000L
 
-    return (nextTimestamp - currentTime).toLong().coerceIn(1L, 1000L)
+    // in real time: a jam may play the song slower or faster
+    return realTimeMs((nextTimestamp - currentTime).toLong().coerceIn(1L, 1000L), JamState.jam.value.playbackSpeed)
 }
