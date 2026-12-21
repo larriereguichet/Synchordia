@@ -17,8 +17,8 @@ class TimedChordsTest {
     fun aChordWithinALineSoundsWithTheWordItSitsOn() {
         val song = "[G]Under a [D]paper moon"
         val words = listOf(
-            SyncedWord(12_000, "Under "), SyncedWord(12_400, "a "),
-            SyncedWord(12_700, "paper "), SyncedWord(13_300, "moon"),
+            TimedWord(12_000, "Under "), TimedWord(12_400, "a "),
+            TimedWord(12_700, "paper "), TimedWord(13_300, "moon"),
         )
         val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon", words = words))
 

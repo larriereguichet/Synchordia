@@ -1,21 +1,22 @@
 package fr.larriereguichet.chordpro
 
 /** A line of synced lyrics, as a lyrics provider times it; its words when it times them too. */
-data class SyncedLine(val startMs: Long, val text: String, val words: List<SyncedWord> = emptyList())
+data class SyncedLine(val startMs: Long, val text: String, val words: List<TimedWord> = emptyList())
 
 /** A word of a synced line, its trailing space included as providers give it. */
-data class SyncedWord(val startMs: Long, val text: String)
+data class TimedWord(val startMs: Long, val text: String)
 
 /** A chord and the moment it sounds. */
 data class TimedChord(val chord: String, val atMs: Long)
 
 /**
- * A line of the song as it is played: its lyrics, its chords, and how many beats it lasts when no
- * synced line times it; a lyrics line's chords count one beat each.
+ * A line of the song as it is played: its lyrics, null for a grid's line, which is never sung; its
+ * chords; and how many beats it lasts when no synced line times it, a lyrics line's chords counting
+ * one beat each.
  */
-private class SongLine(val text: String, val chords: List<Placed>, val beats: Int)
+private class SongLine(val text: String?, val chords: List<Placed>, val beats: Int)
 
-/** A chord in its line: at a character of the lyrics, or at a beat when no synced line times it. */
+/** A chord in its line: at a character of the lyrics (0 in a grid), and at a beat. */
 private class Placed(val chord: String, val at: Int, val beat: Int)
 
 private val CHORD = Regex("""\[([^\]]+)]""")
@@ -27,62 +28,68 @@ private val CHORD = Regex("""\[([^\]]+)]""")
  */
 fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long? = null): List<TimedChord> {
     val song = sungLines(chordPro)
-    val lastEndMs = lastLineEnd(lyrics, songEndMs)
+    val endsMs = endsOf(lyrics, songEndMs)
     val timed = mutableListOf<TimedChord>()
-    val unsung = mutableListOf<Pair<String, Int>>() // chords with no synced line, at their beat
-    var unsungBeats = 0
+    val unsung = mutableListOf<SongLine>()
     var lastStartMs = 0L
     var freeFromMs = 0L
-    song.zip(align(song, lyrics)).forEach { (line, j) ->
+    for ((line, j) in song.zip(align(song, lyrics))) {
         if (j == null) {
-            line.chords.forEach { unsung += it.chord to unsungBeats + it.beat }
-            unsungBeats += line.beats
-            return@forEach
+            unsung += line
+            continue
         }
         val startMs = lyrics[j].startMs
         val fromMs = if (freeFromMs < startMs) freeFromMs else (lastStartMs + startMs) / 2
-        timed += spread(unsung, unsungBeats, fromMs, startMs)
+        timed += spread(unsung, fromMs, startMs)
         unsung.clear()
-        unsungBeats = 0
-        val endMs = lyrics.getOrNull(j + 1)?.startMs ?: lastEndMs
-        timed += line.chords.map { TimedChord(it.chord, timeAt(it.at, lyrics[j], endMs)) }
+        timed += line.chords.map { TimedChord(it.chord, timeAt(it.at, lyrics[j], endsMs[j])) }
         lastStartMs = startMs
-        freeFromMs = endMs ?: startMs
+        freeFromMs = endsMs[j] ?: startMs
     }
-    return timed + spread(unsung, unsungBeats, freeFromMs, maxOf(freeFromMs, songEndMs ?: freeFromMs))
+    return timed + spread(unsung, freeFromMs, songEndMs?.coerceAtLeast(freeFromMs) ?: freeFromMs)
 }
 
-/** When the last synced line ends: as long after it starts as the line before lasted, within the song. */
-private fun lastLineEnd(lyrics: List<SyncedLine>, songEndMs: Long?): Long? {
-    val lastMs = lyrics.lastOrNull()?.startMs ?: return null
+/**
+ * When each synced line ends: the next one's start; for the last, as long after its start as the line
+ * before lasted, within the song.
+ */
+private fun endsOf(lyrics: List<SyncedLine>, songEndMs: Long?): List<Long?> {
+    val lastMs = lyrics.lastOrNull()?.startMs ?: return emptyList()
     val asLongMs = lyrics.getOrNull(lyrics.size - 2)?.let { 2 * lastMs - it.startMs }
-    return listOfNotNull(asLongMs, songEndMs).minOrNull()
+    return lyrics.drop(1).map { it.startMs } + listOfNotNull(asLongMs, songEndMs).minOrNull()
 }
 
-/** Chords at their beat of [beats], spread from [fromMs] until [toMs]. */
-private fun spread(chords: List<Pair<String, Int>>, beats: Int, fromMs: Long, toMs: Long) =
-    chords.map { (chord, beat) -> TimedChord(chord, fromMs + (toMs - fromMs) * beat / beats) }
+/** The chords of [lines], one after the other, each at its beat, spread from [fromMs] until [toMs]. */
+private fun spread(lines: List<SongLine>, fromMs: Long, toMs: Long): List<TimedChord> {
+    val beats = lines.sumOf { it.beats }
+    var beatsBefore = 0
+    return lines.flatMap { line ->
+        line.chords.map { TimedChord(it.chord, fromMs + (toMs - fromMs) * (beatsBefore + it.beat) / beats) }
+            .also { beatsBefore += line.beats }
+    }
+}
 
 /**
  * For each sung line, the index of the synced line whose words it shares, in order, for the most
  * likeness overall; null for a line that matches none.
  */
 private fun align(song: List<SongLine>, lyrics: List<SyncedLine>): List<Int?> {
-    val a = song.map { wordsOf(it.text) }
-    val b = lyrics.map { wordsOf(it.text) }
-    fun match(i: Int, j: Int) = likeness(a[i], b[j]).takeIf { it >= MATCH }
+    val a = song.map { wordCounts(it.text.orEmpty()) }
+    val b = lyrics.map { wordCounts(it.text) }
+    // matches[i][j]: how alike song line i and synced line j are, 0 below MATCH
+    val matches = Array(a.size) { i -> DoubleArray(b.size) { j -> likeness(a[i], b[j]).takeIf { it >= MATCH } ?: 0.0 } }
     // best[i][j]: the most likeness song[i..] and lyrics[j..] can reach together
     val best = Array(a.size + 1) { DoubleArray(b.size + 1) }
     for (i in a.indices.reversed()) for (j in b.indices.reversed()) {
-        best[i][j] = maxOf(best[i + 1][j], best[i][j + 1], match(i, j)?.plus(best[i + 1][j + 1]) ?: 0.0)
+        best[i][j] = maxOf(best[i + 1][j], best[i][j + 1], matches[i][j] + best[i + 1][j + 1])
     }
     val matched = arrayOfNulls<Int>(a.size)
     var i = 0
     var j = 0
     while (i < a.size && j < b.size) {
-        val m = match(i, j)
+        val m = matches[i][j]
         when {
-            m != null && best[i][j] == m + best[i + 1][j + 1] -> matched[i++] = j++
+            m > 0 && best[i][j] == m + best[i + 1][j + 1] -> matched[i++] = j++
             best[i][j] == best[i + 1][j] -> i++
             else -> j++
         }
@@ -91,22 +98,20 @@ private fun align(song: List<SongLine>, lyrics: List<SyncedLine>): List<Int?> {
 }
 
 /** The share of their words two lines have in common, from 0 to 1. */
-private fun likeness(a: List<String>, b: List<String>): Double {
-    if (a.isEmpty() || b.isEmpty()) return 0.0
-    val left = b.groupingBy { it }.eachCount().toMutableMap()
-    val common = a.count { w ->
-        val n = left[w] ?: 0
-        if (n > 0) left[w] = n - 1
-        n > 0
-    }
-    return 2.0 * common / (a.size + b.size)
+private fun likeness(a: Map<String, Int>, b: Map<String, Int>): Double {
+    val total = a.values.sum() + b.values.sum()
+    if (total == 0) return 0.0
+    val common = a.entries.sumOf { (word, n) -> minOf(n, b[word] ?: 0) }
+    return 2.0 * common / total
 }
 
 private const val MATCH = 0.5
 
 private val WORD = Regex("""[\p{L}\p{N}']+""")
 
-private fun wordsOf(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()
+/** A line's words, lowercased, with how many times each occurs. */
+private fun wordCounts(text: String) =
+    WORD.findAll(text.lowercase()).map { it.value }.groupingBy { it }.eachCount()
 
 /**
  * The song's lines in the order they are played: the last chorus again at each {chorus}, a grid's
@@ -117,7 +122,8 @@ private fun sungLines(chordPro: String): List<SongLine> {
     var chorus = mutableListOf<SongLine>()
     var inChorus = false
     var grid: Grid? = null
-    for (line in chordPro.lines().map { it.trim() }) {
+    for (raw in chordPro.lines()) {
+        val line = raw.trim()
         when (DIRECTIVE.matchEntire(line)?.groupValues?.get(1)) {
             "start_of_chorus", "soc" -> { chorus = mutableListOf(); inChorus = true }
             "end_of_chorus", "eoc" -> inChorus = false
@@ -134,15 +140,21 @@ private fun sungLines(chordPro: String): List<SongLine> {
     return sung
 }
 
+/** A {directive}, its name captured: {chorus: Last time} is a chorus. */
+private val DIRECTIVE = Regex("""\{\s*([\w-]+).*}""")
+
 /** A lyrics line, its chords taken out of its text. */
 private fun lyricsLine(line: String): SongLine {
-    var taken = 0
-    val chords = CHORD.findAll(line).mapIndexed { k, m ->
-        val at = m.range.first - taken
-        taken += m.value.length
-        Placed(m.groupValues[1], at, beat = k)
-    }.toList()
-    return SongLine(CHORD.replace(line, ""), chords, chords.size)
+    val text = StringBuilder()
+    val chords = mutableListOf<Placed>()
+    var from = 0
+    for (m in CHORD.findAll(line)) {
+        text.append(line, from, m.range.first)
+        chords += Placed(m.groupValues[1], text.length, beat = chords.size)
+        from = m.range.last + 1
+    }
+    text.append(line, from, line.length)
+    return SongLine(text.toString(), chords, chords.size)
 }
 
 /**
@@ -170,15 +182,12 @@ private class Grid {
                 else -> measure += token
             }
         }
-        val chords = beats.mapIndexedNotNull { beat, chord -> chord?.let { Placed(it, beat, beat) } }
-        return SongLine("", chords, beats.size)
+        val chords = beats.mapIndexedNotNull { beat, chord -> chord?.let { Placed(it, at = 0, beat) } }
+        return SongLine(null, chords, beats.size)
     }
 }
 
 private val SPACES = Regex("""\s+""")
-
-/** A {directive}, its name captured: {chorus: Last time} is a chorus. */
-private val DIRECTIVE = Regex("""\{\s*([\w-]+).*}""")
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are
