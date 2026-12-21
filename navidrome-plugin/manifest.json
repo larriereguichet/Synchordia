@@ -1,0 +1,13 @@
+{
+  "name": "ChordPro",
+  "author": "L'Arrière-Guichet",
+  "version": "0.1.0",
+  "description": "Serves the ChordPro sheet beside a track (Song.cho) as an extra lyrics entry, language \"chordpro\", with the track's lyrics file, for Synchordia to time its chords.",
+  "website": "https://git.gg.town/larriereguichet/synchordia",
+  "permissions": {
+    "library": {
+      "reason": "Read the .cho and lyrics files beside each track",
+      "filesystem": true
+    }
+  }
+}

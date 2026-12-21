@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# bin/navidrome-plugin: tests the Navidrome plugin (navidrome-plugin/), then builds it with TinyGo
+# into navidrome-plugin/build/chordpro.ndp, the file name being the plugin's id in Navidrome.
+# DOCKER overrides the docker command (DOCKER="sudo docker" where the socket needs root).
+set -Eeuo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+docker=${DOCKER:-docker}
+run() {
+  local image=$1; shift
+  $docker run --rm --user "$(id -u):$(id -g)" -v "$here/navidrome-plugin:/src" -w /src \
+    -v synchordia-go:/go-cache -e GOMODCACHE=/go-cache/mod -e GOCACHE=/go-cache/build -e HOME=/tmp \
+    "$image" "$@"
+}
+# a new volume belongs to root: hand it to the calling user, whom the builds run as
+$docker run --rm -v synchordia-go:/go-cache golang:1.25 chown "$(id -u):$(id -g)" /go-cache
+run golang:1.25 go test ./...
+mkdir -p "$here/navidrome-plugin/build"
+run tinygo/tinygo:0.39.0 tinygo build -o build/plugin.wasm -target wasip1 -buildmode=c-shared .
+cd "$here/navidrome-plugin/build"
+rm -f chordpro.ndp
+cp ../manifest.json .
+python3 -c 'import zipfile; z = zipfile.ZipFile("chordpro.ndp", "w", zipfile.ZIP_DEFLATED); [z.write(f) for f in ("manifest.json", "plugin.wasm")]'
+rm manifest.json
+echo "built $PWD/chordpro.ndp"
