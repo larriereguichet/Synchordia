@@ -43,6 +43,11 @@ class ChordsOverTest {
     }
 
     @Test
+    fun aChordAfterTheLastPieceIsOverIt() {
+        assertEquals(listOf("D"), chordsOver(listOf("moon"), listOf(on(4, "D"))))
+    }
+
+    @Test
     fun aSyllablesChordsAreOnItsLettersOrAfterIt() {
         // word-synced lyrics, whose syllables are not cut: a chord on the space after one, or past
         // the text's end, after it

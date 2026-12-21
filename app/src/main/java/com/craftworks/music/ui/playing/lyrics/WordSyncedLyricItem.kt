@@ -177,8 +177,9 @@ fun WordSyncedLyricItem(
                                     )
                                 }
                                 if (syllableChords != null) {
-                                    ChordAbove(syllableChords[i].on, color, animatedWord)
-                                    syllableChords[i].after?.let { ChordAbove(it, color) }
+                                    val nextOn = syllableChords.getOrNull(i + 1)?.on != null
+                                    ChordAbove(syllableChords[i].on, color, syllableChords[i].after != null || nextOn, animatedWord)
+                                    syllableChords[i].after?.let { ChordAbove(it, color, nextOn) }
                                 } else animatedWord()
                             }
                         }

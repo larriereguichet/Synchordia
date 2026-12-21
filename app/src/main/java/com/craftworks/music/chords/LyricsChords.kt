@@ -131,7 +131,7 @@ fun chordsOnSyllables(syllables: List<String>, chords: List<LyricChord>): List<S
     chords.forEach { chord ->
         val k = starts.indexOfLast { it <= chord.offset }
         if (k < 0) return@forEach
-        val letters = syllables[k].trimEnd().length
+        val letters = syllables[k].trimEnd(' ').length
         (if (chord.offset - starts[k] < letters) on else after)[k] += chord.chord
     }
     fun List<String>.joined() = takeIf { it.isNotEmpty() }?.joinToString(" ")

@@ -75,6 +75,8 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // drawn in an activity only the debug build declares (ui-test-manifest)
+            all { if ("Release" in it.name) it.exclude("**/*ScreenshotTest*") }
         }
     }
 }

@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,23 +51,32 @@ fun ChordBar(now: ChordNow, color: Color) {
 }
 
 /**
- * [chord] over the start of [content], a piece of a line, with room after it so that the next chord
- * never touches it; without one, the height it would take, so that the pieces of a line keep their
- * text on one level.
+ * [chord] over the start of [content], a piece of a line; without one, the height it would take, so
+ * that the pieces of a line keep their text on one level. A chord wider than its piece runs over what
+ * follows, the text left whole, unless [nextHasChord]: then its piece widens to keep room between them.
  */
 @Composable
-fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit = {}) {
+fun ChordAbove(chord: String?, color: Color, nextHasChord: Boolean = false, content: @Composable () -> Unit = {}) {
     Column {
         Text(
             text = chord.orEmpty(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = color.copy(alpha = 0.8f),
-            modifier = if (chord != null) Modifier.padding(end = 12.dp) else Modifier,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                val width = if (nextHasChord) placeable.width + CHORD_GAP.roundToPx() else 0
+                layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), placeable.height) {
+                    placeable.place(0, 0)
+                }
+            },
         )
         content()
     }
 }
+
+/** The least room between two chords. */
+private val CHORD_GAP = 12.dp
 
 /** [text] with [chords] over the words they fall on, wrapping between words as a line's text does. */
 @Composable
@@ -92,7 +103,7 @@ fun ChordedText(
             // a word's pieces kept together, as a chord inside one cuts it
             Row {
                 word.forEach { text ->
-                    ChordAbove(over[piece++], chordColor) {
+                    ChordAbove(over[piece], chordColor, nextHasChord = over.getOrNull(++piece) != null) {
                         Text(text = text, style = style, fontWeight = FontWeight.SemiBold, color = textColor)
                     }
                 }
