@@ -44,12 +44,14 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): Li
         val fromMs = if (freeFromMs < startMs) freeFromMs else (lastChordMs + startMs) / 2
         timed += spread(unsung, fromMs, startMs)
         unsung.clear()
-        val sung = line.chords.map {
+        // within its line, and never before the chord written before it
+        var latestMs = startMs
+        timed += line.chords.map {
             val at = offsetIn(lyrics[j].text, line.text.orEmpty(), it.at)
-            TimedChord(it.chord, timeAt(at, lyrics[j], endsMs[j]))
+            latestMs = maxOf(latestMs, timeAt(at, lyrics[j], endsMs[j]).coerceIn(startMs, endsMs[j]))
+            TimedChord(it.chord, latestMs)
         }
-        timed += sung
-        lastChordMs = sung.lastOrNull()?.atMs ?: startMs
+        lastChordMs = latestMs
         freeFromMs = endsMs[j]
     }
     return timed + spread(unsung, freeFromMs, songEndMs.coerceAtLeast(freeFromMs))
@@ -58,19 +60,22 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): Li
 /**
  * Where the chord at [at] of a chord sheet's line falls in its synced line, the two texts possibly
  * differing: on the same word, the one nearest by rank when the word occurs there more than once;
- * at the same rank among the words when it does not occur there at all.
+ * at the same rank among the words when it does not occur there at all; at the same place within
+ * the word; at the line's end when it follows the last word.
  */
 private fun offsetIn(syncedText: String, songText: String, at: Int): Int {
     val songWords = WORD.findAll(normalized(songText)).toList()
     val syncedWords = WORD.findAll(normalized(syncedText)).toList()
     if (songWords.isEmpty() || syncedWords.isEmpty()) return 0
-    val k = songWords.indexOfFirst { it.range.last >= at }.takeIf { it >= 0 } ?: songWords.lastIndex
+    val k = songWords.indexOfFirst { it.range.last >= at }
+    if (k < 0) return syncedText.length
     val rank = k.toDouble() / songWords.size
     val target = syncedWords.indices
         .filter { syncedWords[it].value == songWords[k].value }
         .minByOrNull { abs(it.toDouble() / syncedWords.size - rank) }
         ?: (rank * syncedWords.size).toInt()
-    return syncedWords[target].range.first
+    val withinWord = (at - songWords[k].range.first).coerceIn(0, syncedWords[target].value.length - 1)
+    return syncedWords[target].range.first + withinWord
 }
 
 /**
@@ -137,10 +142,12 @@ private val WORD = Regex("""[\p{L}\p{N}']+""")
 private fun wordCounts(text: String) =
     WORD.findAll(normalized(text)).map { it.value }.groupingBy { it }.eachCount()
 
-/** A text lowercased, its apostrophes straight, as long as it was. */
-private fun normalized(text: String) = text.lowercase().replace(APOSTROPHES, "'")
+/** A text lowercased, its apostrophes straight, character for character so its offsets hold. */
+private fun normalized(text: String) = buildString(text.length) {
+    for (c in text) append(if (c in APOSTROPHES) '\'' else c.lowercaseChar())
+}
 
-private val APOSTROPHES = Regex("[’‘ʼ]")
+private const val APOSTROPHES = "’‘ʼ"
 
 /**
  * The song's lines in the order they are played: the last chorus again at each {chorus}, a grid's
@@ -157,7 +164,7 @@ private fun sungLines(chordPro: String): List<SongLine> {
         val line = raw.trim()
         val match = DIRECTIVE.matchEntire(line)
         val directive = match?.groupValues?.get(1)?.let { SHORT_DIRECTIVES[it] ?: it }
-        val ours = match?.groupValues?.get(2).orEmpty() in OUR_SELECTORS
+        val ours = isOurs(match?.groupValues?.get(2).orEmpty())
         when {
             directive == null -> if (line.isNotEmpty() && !line.startsWith("#") && !skipped) {
                 val played = if (section == "grid") grid.line(line) else lyricsLine(line)
@@ -171,7 +178,11 @@ private fun sungLines(chordPro: String): List<SongLine> {
                 if (section == "chorus") chorus = mutableListOf()
                 if (section == "grid") grid = Grid()
             }
-            directive == "end_of_$section" -> { section = null; skipped = false }
+            // a mistyped end still ends a section of chords, never a tab
+            directive.startsWith("end_of_") && (directive == "end_of_$section" || !skipped) -> {
+                section = null
+                skipped = false
+            }
             directive == "chorus" && ours -> sung += chorus
         }
     }
@@ -179,10 +190,11 @@ private fun sungLines(chordPro: String): List<SongLine> {
 }
 
 /** A {directive}: its name, then its -selector, the instrument it is for: {start_of_chorus-guitar}. */
-private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-(\w+))?(?:[\s:].*)?}""")
+private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:[\s:].*)?}""")
 
-/** The selectors of the sections a guitar plays: none, or guitar. */
-private val OUR_SELECTORS = setOf("", "guitar")
+/** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
+private fun isOurs(selector: String) =
+    selector.isEmpty() || selector == "guitar" || selector.endsWith("!") && selector != "guitar!"
 
 private val SHORT_DIRECTIVES = mapOf(
     "soc" to "start_of_chorus", "eoc" to "end_of_chorus",
@@ -223,17 +235,22 @@ private class Grid {
         val bars = tokens.indices.filter { '|' in tokens[it] }
         val beats = mutableListOf<String?>()
         var measure = mutableListOf<String?>()
+        fun close(played: List<String?>) {
+            beats += played
+            measures += played
+        }
         for (token in tokens.subList(bars.firstOrNull() ?: 0, (bars.lastOrNull() ?: -1) + 1)) {
             when {
                 '|' in token -> if (measure.isNotEmpty()) {
-                    beats += measure
-                    measures += measure
+                    close(measure)
                     measure = mutableListOf()
                 }
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
-                token == "%%" -> measures.takeLast(2).forEach {
-                    beats += it
-                    measures += it
+                token == "%%" -> {
+                    val lastTwo = measures.takeLast(2)
+                    if (measure.isNotEmpty()) close(measure)
+                    measure = mutableListOf()
+                    lastTwo.forEach(::close)
                 }
                 token == "." || token == "/" -> measure += null
                 else -> measure += token
