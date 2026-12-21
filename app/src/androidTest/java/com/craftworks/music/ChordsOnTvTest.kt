@@ -23,6 +23,7 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -40,8 +41,17 @@ import java.io.File
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ChordsOnTvTest {
-    @get:Rule
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
+
+    /** Out of standby or the screensaver first, which a TV starts after a few idle minutes. */
+    @get:Rule(order = 0)
+    val awake = object : ExternalResource() {
+        override fun before() {
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                .executeShellCommand("input keyevent KEYCODE_WAKEUP")
+        }
+    }
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
