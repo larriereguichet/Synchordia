@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.craftworks.music.chords.ChordNow
@@ -57,7 +58,9 @@ fun ChordBar(now: ChordNow, color: Color) {
 /**
  * A line's pieces, each drawn by [piece], with its chord of [chords] over its start, placed by
  * [layoutChordLine]: a chord runs over the text after it, the text left whole, and waits for room
- * after the one before; the line wraps between words, [endsWord] telling where they end.
+ * after the one before; the line wraps between words, [endsWord] telling where they end. The chords
+ * keep no room above or below their letters: they read with their words, the room going between
+ * the lines.
  */
 @Composable
 fun ChordedLine(
@@ -67,7 +70,9 @@ fun ChordedLine(
     alignment: NowPlayingAlignment,
     piece: @Composable (Int) -> Unit,
 ) {
-    val chordStyle = MaterialTheme.typography.titleLarge
+    val chordStyle = MaterialTheme.typography.titleLarge.copy(
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    )
     Layout(
         contents = listOf(
             {
