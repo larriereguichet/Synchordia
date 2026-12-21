@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -13,60 +14,60 @@ const (
 	sheet = "{title: A Paper Moon}\n[G]Under a paper moon"
 )
 
-func TestATrackWithoutASheetGetsNothingSoNavidromeFallsBack(t *testing.T) {
-	fsys := fstest.MapFS{"1/Artist/Album/01 Song.lrc": {Data: []byte(lrc)}}
-
-	if got := lyricsWithChords(fsys, 1, "Artist/Album/01 Song.flac"); got != nil {
-		t.Errorf("got %v, want nothing", got)
+func TestLyricsWithChords(t *testing.T) {
+	chords := lyrics.LyricsText{Lang: ChordProLang, Text: sheet}
+	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+	tests := []struct {
+		name      string
+		fsys      fstest.MapFS
+		libraryID int32
+		path      string
+		want      []lyrics.LyricsText
+	}{
+		{
+			name:      "a track without a sheet gets nothing, so Navidrome falls back",
+			fsys:      fstest.MapFS{"1/Artist/Album/01 Song.lrc": file(lrc)},
+			libraryID: 1, path: "Artist/Album/01 Song.flac",
+		},
+		{
+			name:      "a track with a sheet gets its lyrics, then its sheet",
+			fsys:      fstest.MapFS{"1/Artist/Album/01 Song.lrc": file(lrc), "1/Artist/Album/01 Song.cho": file(sheet)},
+			libraryID: 1, path: "Artist/Album/01 Song.flac",
+			want: []lyrics.LyricsText{{Text: lrc}, chords},
+		},
+		{
+			name:      "a sheet without lyrics beside it comes alone",
+			fsys:      fstest.MapFS{"2/Album/Song.mp3.cho": file("not this one"), "2/Album/Song.cho": file(sheet)},
+			libraryID: 2, path: "Album/Song.mp3",
+			want: []lyrics.LyricsText{chords},
+		},
+		{
+			name:      "synced lyrics come before plain ones",
+			fsys:      fstest.MapFS{"1/Song.txt": file("Under a paper moon"), "1/Song.lrc": file(lrc), "1/Song.cho": file(sheet)},
+			libraryID: 1, path: "Song.flac",
+			want: []lyrics.LyricsText{{Text: lrc}, chords},
+		},
+		{
+			name:      "only the file name loses its extension",
+			fsys:      fstest.MapFS{"1/Album 1.5/Song.cho": file(sheet)},
+			libraryID: 1, path: "Album 1.5/Song.flac",
+			want: []lyrics.LyricsText{chords},
+		},
+		{
+			name: "without access to the library nothing is read",
+			fsys: fstest.MapFS{"0/Song.cho": file(sheet), "Song.cho": file(sheet)},
+		},
+		{
+			name:      "a sheet larger than Navidrome's cap on lyrics files is not read",
+			fsys:      fstest.MapFS{"1/Song.cho": file(strings.Repeat("x", maxFileSize+1))},
+			libraryID: 1, path: "Song.flac",
+		},
 	}
-}
-
-func TestATrackWithASheetGetsItsLyricsThenItsSheet(t *testing.T) {
-	fsys := fstest.MapFS{
-		"1/Artist/Album/01 Song.lrc": {Data: []byte(lrc)},
-		"1/Artist/Album/01 Song.cho": {Data: []byte(sheet)},
-	}
-
-	want := []lyrics.LyricsText{{Text: lrc}, {Lang: ChordProLang, Text: sheet}}
-	if got := lyricsWithChords(fsys, 1, "Artist/Album/01 Song.flac"); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestASheetWithoutLyricsBesideItComesAlone(t *testing.T) {
-	fsys := fstest.MapFS{"2/Album/Song.mp3.cho": {Data: []byte("nope")}, "2/Album/Song.cho": {Data: []byte(sheet)}}
-
-	want := []lyrics.LyricsText{{Lang: ChordProLang, Text: sheet}}
-	if got := lyricsWithChords(fsys, 2, "Album/Song.mp3"); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestSyncedLyricsComeBeforePlainOnes(t *testing.T) {
-	fsys := fstest.MapFS{
-		"1/Song.txt": {Data: []byte("Under a paper moon")},
-		"1/Song.lrc": {Data: []byte(lrc)},
-		"1/Song.cho": {Data: []byte(sheet)},
-	}
-
-	got := lyricsWithChords(fsys, 1, "Song.flac")
-	if len(got) != 2 || got[0].Text != lrc {
-		t.Errorf("got %v, want the .lrc first", got)
-	}
-}
-
-func TestOnlyTheFileNameLosesItsExtension(t *testing.T) {
-	fsys := fstest.MapFS{"1/Album 1.5/Song.cho": {Data: []byte(sheet)}}
-
-	if got := lyricsWithChords(fsys, 1, "Album 1.5/Song.flac"); len(got) != 1 {
-		t.Errorf("got %v, want the sheet", got)
-	}
-}
-
-func TestWithoutAccessToTheLibraryNothingIsRead(t *testing.T) {
-	fsys := fstest.MapFS{"0/Song.cho": {Data: []byte(sheet)}, "Song.cho": {Data: []byte(sheet)}}
-
-	if got := lyricsWithChords(fsys, 0, ""); got != nil {
-		t.Errorf("got %v, want nothing", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := lyricsWithChords(tt.fsys, tt.libraryID, tt.path); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

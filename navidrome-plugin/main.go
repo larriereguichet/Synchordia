@@ -14,9 +14,11 @@ func init() {
 
 type sidecars struct{}
 
-// GetLyrics reads the library as Navidrome mounts it for the plugin, at /libraries/<id>.
+// GetLyrics reads the library where Navidrome mounts it for the plugin, /libraries/<id> (the
+// mountPoint host.LibraryGetLibrary returns, spared a call per track). Navidrome caches its answer,
+// so a sheet added or changed shows within five minutes.
 func (sidecars) GetLyrics(req lyrics.GetLyricsRequest) (lyrics.GetLyricsResponse, error) {
-	// none without a sheet, not an error, which Navidrome would log for every such track
+	// not an error without a sheet: Navidrome would log it for every such track
 	return lyrics.GetLyricsResponse{Lyrics: lyricsWithChords(os.DirFS("/libraries"), req.Track.LibraryID, req.Track.Path)}, nil
 }
 
