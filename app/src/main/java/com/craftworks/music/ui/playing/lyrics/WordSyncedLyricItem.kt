@@ -144,7 +144,31 @@ fun WordSyncedLyricItem(
                 val syllableChords = remember(line.words, onPart) {
                     if (onPart.isEmpty()) null else chordsOnSyllables(line.words.orEmpty().map { it.text }, onPart)
                 }
-                FlowRow (
+                // a syllable as it is sung, its colour wiping across it
+                val syllable: @Composable (Int) -> Unit = { i ->
+                    val word = line.words!![i]
+                    val nextWordStart = line.words.getOrNull(i + 1)?.startMs
+                        ?: line.endMs
+                        ?: lyric.endMs!!
+                    val duration = word.endMs?.let { it - currentPosition }
+                        ?: (nextWordStart - currentPosition)
+                    val isThisWordActive = currentPosition >= word.startMs &&
+                            currentPosition < (line.endMs ?: lyric.endMs!!)
+
+                    AnimatedWord(
+                        wordText = word.text,
+                        isActive = isThisWordActive,
+                        durationMillis = duration,
+                        role = line.role,
+                        isOnlyBackgroundLine = !lyric.lines.any { it.role == LyricsRole.MAIN },
+                        color = color,
+                        useWordBounce = useWordBounce
+                    )
+                }
+                if (syllableChords != null) {
+                    val texts = remember(line.words) { line.words.orEmpty().map { it.text } }
+                    ChordedSyllables(texts, syllableChords, color, lyricsAlignment, syllable)
+                } else FlowRow (
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = when (lyricsAlignment) {
                         NowPlayingAlignment.LEFT -> Arrangement.Start
@@ -156,32 +180,7 @@ fun WordSyncedLyricItem(
 
                     wordGroups.forEach { syllables ->
                         Row {
-                            syllables.forEach { (i, word) ->
-                                val nextWordStart = line.words?.getOrNull(i + 1)?.startMs
-                                    ?: line.endMs
-                                    ?: lyric.endMs!!
-                                val duration = word.endMs?.let { it - currentPosition }
-                                    ?: (nextWordStart - currentPosition)
-                                val isThisWordActive = currentPosition >= word.startMs &&
-                                        currentPosition < (line.endMs ?: lyric.endMs!!)
-
-                                val animatedWord = @Composable {
-                                    AnimatedWord(
-                                        wordText = word.text,
-                                        isActive = isThisWordActive,
-                                        durationMillis = duration,
-                                        role = line.role,
-                                        isOnlyBackgroundLine = !lyric.lines.any { it.role == LyricsRole.MAIN },
-                                        color = color,
-                                        useWordBounce = useWordBounce
-                                    )
-                                }
-                                if (syllableChords != null) {
-                                    val nextOn = syllableChords.getOrNull(i + 1)?.on != null
-                                    ChordAbove(syllableChords[i].on, color, syllableChords[i].after != null || nextOn, animatedWord)
-                                    syllableChords[i].after?.let { ChordAbove(it, color, nextOn) }
-                                } else animatedWord()
-                            }
+                            syllables.forEach { (i, _) -> syllable(i) }
                         }
                     }
                 }

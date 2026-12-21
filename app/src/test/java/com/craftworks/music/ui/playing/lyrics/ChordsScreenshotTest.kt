@@ -59,6 +59,13 @@ class ChordsScreenshotTest {
             // a chord name wider than its syllable
             chords = listOf(chord("Cmaj7", 2), chord("G", 6)),
         )
+        SyncedLyricItem(
+            lyric = LyricsLine(startMs = 0, endMs = 4_000, lines = listOf(Lyric("Hey you"))),
+            index = 0, currentLyricIndex = 0, useBlur = false, visibleItemsInfo = emptyList(),
+            color = Color.White, lyricsAlignment = NowPlayingAlignment.RIGHT,
+            // a wide chord on the last, short word, which must stay on screen
+            chords = listOf(chord("Em", 0), chord("Cadd9/E", 4)),
+        )
     }
 
     @Test
