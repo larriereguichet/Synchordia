@@ -44,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.chords.chordsOnSyllables
-import com.craftworks.music.jam.JamState
-import com.craftworks.music.jam.realTimeMs
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncedWord
@@ -62,6 +60,8 @@ fun WordSyncedLyricItem(
     currentPosition: Int,
     useBlur: Boolean,
     useWordBounce: Boolean,
+    /** The speed the song plays at, which the words' wipe follows. */
+    playbackSpeed: Float = 1f,
     visibleItemsInfo: List<LazyListItemInfo>,
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
@@ -160,8 +160,8 @@ fun WordSyncedLyricItem(
                     AnimatedWord(
                         wordText = word.text,
                         isActive = isThisWordActive,
-                        // in real time: a jam may play the song slower or faster
-                        durationMillis = realTimeMs(duration.toLong(), JamState.jam.value.playbackSpeed).toInt(),
+                        // in real time, the song playing at its speed
+                        durationMillis = (duration / playbackSpeed).toInt(),
                         role = line.role,
                         isOnlyBackgroundLine = !lyric.lines.any { it.role == LyricsRole.MAIN },
                         color = color,

@@ -11,9 +11,10 @@ class JamTest {
     }
 
     @Test
-    fun aJamIsSpedUpByTenPercentStepsToOneAndAHalf() {
-        assertEquals(1.1f, Jam(on = true).faster().speed, 0.001f)
-        assertEquals(1.5f, Jam(on = true, speed = 1.5f).faster().speed, 0.001f)
+    fun aJamIsSpedUpByTenPercentStepsBackToTheSongsOwnSpeed() {
+        // played along with, a song is slowed down, never sped up
+        assertEquals(0.8f, Jam(on = true, speed = 0.7f).faster().speed, 0.001f)
+        assertEquals(1f, Jam(on = true).faster().speed, 0.001f)
     }
 
     @Test
@@ -33,11 +34,5 @@ class JamTest {
         assertEquals(1f, replayGainVolume(gainDb = 0f), 0.001f)
         assertEquals(0.1f, replayGainVolume(gainDb = -20f), 0.001f)
         assertEquals(1f, replayGainVolume(gainDb = 6f), 0.001f)
-    }
-
-    @Test
-    fun aWaitInTheSongIsShorterInRealTimeWhenItPlaysFaster() {
-        assertEquals(500L, realTimeMs(songMs = 750, speed = 1.5f))
-        assertEquals(2_000L, realTimeMs(songMs = 1_000, speed = 0.5f))
     }
 }

@@ -41,7 +41,7 @@ import java.io.File
  *   adb shell am instrument -w -e album "'Pablo Honey'" -e song Creep \
  *     com.craftworks.music.dev.test/androidx.test.runner.AndroidJUnitRunner
  * With -e at <ms>, its screenshot is taken at that moment of the song, a chorus say. With -e jam <n>,
- * it turns jam mode on from the player's controls and speeds it up n times: the song silent, faster.
+ * it turns jam mode on from the player's controls and slows it down n times: the song silent, slower.
  * It acts through the app's semantics, not the remote: on a TV, UI Automator's accessibility
  * connection keeps the navigation drawer open and the focus from leaving the home screen.
  */
@@ -96,17 +96,17 @@ class ChordsOnTvTest {
         val chordBar = runCatching {
             compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.textStartsWith("→ ")) }
         }
-        args.getString("jam")?.toIntOrNull()?.let { faster ->
+        args.getString("jam")?.toIntOrNull()?.let { slower ->
             // with the remote: the player screen never idles for Compose's queries. A key shows the
-            // controls, the focus on play; down to the progress bar, down to Jam, then right to +
+            // controls, the focus on play; down to the progress bar, down to Jam, then right to −
             fun press(vararg keys: Int) = keys.forEach {
                 device.pressKeyCode(it)
                 runCatching { compose.waitUntil(KEY_PAUSE) { false } }
             }
             press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
             jammed = true
-            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
-            repeat(faster) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            repeat(slower) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
             runCatching { compose.waitUntil(SETTLE) { false } }
             var volume = -1f
             var speed = -1f
@@ -117,7 +117,7 @@ class ChordsOnTvTest {
                 }
             }
             assertEquals(0f, volume, 0f)
-            assertEquals(1f + faster / 10f, speed, 0.001f)
+            assertEquals(1f - slower / 10f, speed, 0.001f)
         }
         args.getString("at")?.toLongOrNull()?.let { at ->
             instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.seekTo(at) }
@@ -130,10 +130,7 @@ class ChordsOnTvTest {
 
     @After
     fun pause() {
-        if (jammed) instrumentation.runOnMainSync {
-            JamState.jam.value = Jam()
-            ChoraMediaLibraryService.getInstance()?.player?.run { volume = 1f; setPlaybackSpeed(1f) }
-        }
+        if (jammed) JamState.jam.value = Jam()
         if (played) device.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
     }
 

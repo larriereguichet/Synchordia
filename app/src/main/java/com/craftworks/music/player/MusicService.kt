@@ -1,7 +1,7 @@
 package com.craftworks.music.player
 
 import com.craftworks.music.jam.JamState
-import com.craftworks.music.jam.replayGainVolume
+import com.craftworks.music.jam.applyJam
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -356,14 +356,14 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             screenOffReceiver = receiver
         }
 
+        serviceMainScope.launch { JamState.jam.collect { player.applyJam(it) } }
+
         var playerScrobbled = false
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Apply ReplayGain, or silence in a jam
-                player.volume = JamState.jam.value.volume(
-                    replayGainVolume(mediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f)
-                )
+                player.applyJam(JamState.jam.value)
                 Log.d("REPLAY GAIN", "Setting ReplayGain to ${player.volume}")
 
                 playerScrobbled = false

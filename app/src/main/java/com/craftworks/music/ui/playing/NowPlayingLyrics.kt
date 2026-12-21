@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.craftworks.music.R
@@ -59,8 +60,6 @@ import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.chords.chordAt
-import com.craftworks.music.jam.JamState
-import com.craftworks.music.jam.realTimeMs
 import com.craftworks.music.ui.playing.lyrics.ChordBar
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
@@ -118,6 +117,9 @@ fun LyricsView(
     var currentPositionScroll by remember {
         mutableIntStateOf(mediaController?.currentPosition?.toInt() ?: 0)
     }
+
+    // the speed the song plays at, slowed down in a jam, which the lyrics' timing follows
+    var playbackSpeed by remember(mediaController) { mutableFloatStateOf(mediaController?.playbackParameters?.speed ?: 1f) }
 
     val currentLyricIndex = remember { mutableIntStateOf(-1) }
     var lastScrolledIndex by remember { mutableIntStateOf(-2) }
@@ -181,7 +183,7 @@ fun LyricsView(
                 while (isActive) {
                     position = mediaController.currentPosition.toInt()
                     currentPositionLyrics = position
-                    delay(getNextUpdateDelay(position, positionTimestamps).milliseconds)
+                    delay(getNextUpdateDelay(position, positionTimestamps, playbackSpeed).milliseconds)
                 }
             }
 
@@ -192,12 +194,16 @@ fun LyricsView(
                 while (isActive) {
                     position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
                     currentPositionScroll = position
-                    delay(getNextUpdateDelay(position, lineTimestamps).milliseconds)
+                    delay(getNextUpdateDelay(position, lineTimestamps, playbackSpeed).milliseconds)
                 }
             }
         }
 
         val listener = object : Player.Listener {
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                playbackSpeed = playbackParameters.speed
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
                 if (isPlaying) {
@@ -211,7 +217,7 @@ fun LyricsView(
                         while (isActive) {
                             position = mediaController.currentPosition.toInt()
                             currentPositionLyrics = position
-                            delay(getNextUpdateDelay(position, positionTimestamps).milliseconds)
+                            delay(getNextUpdateDelay(position, positionTimestamps, playbackSpeed).milliseconds)
                         }
                     }
 
@@ -222,7 +228,7 @@ fun LyricsView(
                         while (isActive) {
                             position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
                             currentPositionScroll = position
-                            delay(getNextUpdateDelay(position, lineTimestamps).milliseconds)
+                            delay(getNextUpdateDelay(position, lineTimestamps, playbackSpeed).milliseconds)
                         }
                     }
                 } else {
@@ -435,6 +441,7 @@ fun LyricsView(
                                         currentPosition = currentPositionLyrics,
                                         useBlur = useBlur,
                                         useWordBounce = lyricsWordBounce,
+                                        playbackSpeed = playbackSpeed,
                                         visibleItemsInfo = visibleItemsInfo,
                                         color = color,
                                         lyricsAnimationSpeed = lyricsAnimationSpeed,
@@ -554,11 +561,11 @@ fun calculateLyricBlur(
     }
 }
 
-private fun getNextUpdateDelay(currentTime: Int, lyrics: List<Int>): Long {
+private fun getNextUpdateDelay(currentTime: Int, lyrics: List<Int>, speed: Float = 1f): Long {
     val nextTimestamp = lyrics
         .firstOrNull { it > currentTime }
         ?: return 1000L
 
-    // in real time: a jam may play the song slower or faster
-    return realTimeMs((nextTimestamp - currentTime).toLong().coerceIn(1L, 1000L), JamState.jam.value.playbackSpeed)
+    // in real time, the song playing at [speed]
+    return ((nextTimestamp - currentTime).toLong().coerceIn(1L, 1000L) / speed).toLong()
 }
