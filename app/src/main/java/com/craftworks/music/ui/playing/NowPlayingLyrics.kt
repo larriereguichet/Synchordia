@@ -188,11 +188,11 @@ fun LyricsView(
             }
 
             scrollTrackingJob = launch {
-                var position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
+                var position = mediaController.currentPosition.toInt() + (lyricsAnimationSpeed * playbackSpeed).toInt()
                 currentPositionScroll = position
 
                 while (isActive) {
-                    position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
+                    position = mediaController.currentPosition.toInt() + (lyricsAnimationSpeed * playbackSpeed).toInt()
                     currentPositionScroll = position
                     delay(getNextUpdateDelay(position, lineTimestamps, playbackSpeed).milliseconds)
                 }
@@ -222,11 +222,11 @@ fun LyricsView(
                     }
 
                     scrollTrackingJob = launch {
-                        var position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
+                        var position = mediaController.currentPosition.toInt() + (lyricsAnimationSpeed * playbackSpeed).toInt() / 2
                         currentPositionScroll = position
 
                         while (isActive) {
-                            position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
+                            position = mediaController.currentPosition.toInt() + (lyricsAnimationSpeed * playbackSpeed).toInt() / 2
                             currentPositionScroll = position
                             delay(getNextUpdateDelay(position, lineTimestamps, playbackSpeed).milliseconds)
                         }

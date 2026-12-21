@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.OLEDProtectionMode
 import com.craftworks.music.player.ChoraMediaLibraryService
 import com.craftworks.music.ui.elements.tv.TvHorizontalSongCard
+import com.craftworks.music.jam.JamState
 import com.craftworks.music.ui.playing.LyricsView
 import com.craftworks.music.ui.playing.dpToPx
 import com.craftworks.music.ui.screens.tv.requestFocusOnFirstGainingVisibility
@@ -98,6 +100,8 @@ fun TvNowPlaying(
 ){
     var controlsVisible by remember { mutableStateOf(false) }
     val lyrics by LyricsState.lyrics.collectAsStateWithLifecycle()
+    // a jam ends with the screen it is played from, the only one with its controls
+    DisposableEffect(Unit) { onDispose { JamState.jam.value = JamState.jam.value.copy(on = false) } }
 
     // Auto-hide after 5 seconds of visibility
     val interactionFlow = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
@@ -393,7 +397,9 @@ fun TvNowPlaying(
                 if (metadata?.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                     PlaybackProgressSlider(iconTextColor, mediaController)
 
-                JamControls(iconTextColor, Modifier.padding(bottom = 24.dp))
+                // a song's own speed, not a live radio's
+                if (metadata?.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                    JamControls(iconTextColor, Modifier.padding(bottom = 24.dp))
             }
         }
     }

@@ -103,8 +103,8 @@ class ChordsOnTvTest {
                 device.pressKeyCode(it)
                 runCatching { compose.waitUntil(KEY_PAUSE) { false } }
             }
+            jammed = true // reset after, even should a key fail
             press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
-            jammed = true
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
             repeat(slower) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
             runCatching { compose.waitUntil(SETTLE) { false } }
@@ -117,7 +117,7 @@ class ChordsOnTvTest {
                 }
             }
             assertEquals(0f, volume, 0f)
-            assertEquals(1f - slower / 10f, speed, 0.001f)
+            assertEquals(maxOf(0.5f, 1f - slower / 10f), speed, 0.001f)
         }
         args.getString("at")?.toLongOrNull()?.let { at ->
             instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.seekTo(at) }

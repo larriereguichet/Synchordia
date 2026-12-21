@@ -33,8 +33,12 @@ object JamState {
 /** A song's ReplayGain, [gainDb], as the player's volume, at most full. */
 fun replayGainVolume(gainDb: Float): Float = 10f.pow(gainDb / 20f).coerceIn(0f, 1f)
 
-/** The [jam] on this player: its volume, over the song's ReplayGain, and its speed. */
+/** The player's volume in [jam] for the song it plays, over its ReplayGain. */
+fun Player.jamVolume(jam: Jam): Float =
+    jam.volume(replayGainVolume(currentMediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f))
+
+/** The [jam], as it is set, on this player: its volume and its speed. */
 fun Player.applyJam(jam: Jam) {
-    volume = jam.volume(replayGainVolume(currentMediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f))
+    volume = jamVolume(jam)
     setPlaybackSpeed(jam.playbackSpeed)
 }

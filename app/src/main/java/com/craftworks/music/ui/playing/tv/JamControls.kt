@@ -8,6 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.OutlinedButton
@@ -24,6 +26,8 @@ import kotlin.math.roundToInt
 @Composable
 fun JamControls(color: Color, modifier: Modifier = Modifier) {
     val jam by JamState.jam.collectAsStateWithLifecycle()
+    val slower = stringResource(R.string.jam_slower)
+    val faster = stringResource(R.string.jam_faster)
     fun set(new: Jam) {
         JamState.jam.value = new
     }
@@ -37,9 +41,9 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
             Text((if (jam.on) "✓ " else "") + stringResource(R.string.jam_mode))
         }
         if (jam.on) {
-            OutlinedButton(onClick = { set(jam.slower()) }) { Text("−") }
+            OutlinedButton(onClick = { set(jam.slower()) }, modifier = Modifier.semantics { contentDescription = slower }) { Text("−") }
             Text("${(jam.speed * 100).roundToInt()} %", color = color)
-            OutlinedButton(onClick = { set(jam.faster()) }) { Text("+") }
+            OutlinedButton(onClick = { set(jam.faster()) }, modifier = Modifier.semantics { contentDescription = faster }) { Text("+") }
         }
     }
 }

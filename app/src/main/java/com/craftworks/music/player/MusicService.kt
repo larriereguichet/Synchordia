@@ -2,6 +2,7 @@ package com.craftworks.music.player
 
 import com.craftworks.music.jam.JamState
 import com.craftworks.music.jam.applyJam
+import com.craftworks.music.jam.jamVolume
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -221,6 +222,8 @@ class ChoraMediaLibraryService : MediaLibraryService() {
     private var rootHierarchy = mutableListOf<MediaItem>()
 
     private val serviceMainScope = CoroutineScope(Dispatchers.Main)
+    /** Applies a jam to the player as it is set. */
+    private var jamJob: Job? = null
     private val serviceIOScope = CoroutineScope(Dispatchers.IO)
 
     var aHomeScreenItems = mutableListOf<MediaItem>()
@@ -356,14 +359,14 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             screenOffReceiver = receiver
         }
 
-        serviceMainScope.launch { JamState.jam.collect { player.applyJam(it) } }
+        jamJob = serviceMainScope.launch { JamState.jam.collect { player.applyJam(it) } }
 
         var playerScrobbled = false
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                // Apply ReplayGain, or silence in a jam
-                player.applyJam(JamState.jam.value)
+                // Apply ReplayGain, or silence in a jam; the speed is left as it is
+                player.volume = player.jamVolume(JamState.jam.value)
                 Log.d("REPLAY GAIN", "Setting ReplayGain to ${player.volume}")
 
                 playerScrobbled = false
@@ -865,6 +868,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         session?.release()
         scrobbleJob?.cancel()
         sleepTimerJob?.cancel()
+        jamJob?.cancel()
         instance = null
         super.onDestroy()
     }

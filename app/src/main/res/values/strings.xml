@@ -12,6 +12,8 @@
     <string name="nav_search">Search</string>
     <!-- Synchordia: play along, the song silent at a chosen speed -->
     <string name="jam_mode">Jam</string>
+    <string name="jam_slower">Slower</string>
+    <string name="jam_faster">Faster</string>
 
     // Media Providers
     <string name="source_navidrome" translatable="false">Navidrome</string>
