@@ -13,14 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.craftworks.music.chords.chordAt
+import com.craftworks.music.chords.ChordNow
 import com.craftworks.music.ui.playing.NowPlayingAlignment
-import fr.larriereguichet.chordpro.PlacedChord
 
 /** The chord playing now, large, and the next one beside it: what a guitarist reads while playing. */
 @Composable
-fun ChordBar(chords: List<PlacedChord>, positionMs: Int, color: Color) {
-    val now = chordAt(chords, positionMs.toLong())
+fun ChordBar(now: ChordNow, color: Color) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

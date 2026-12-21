@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import com.craftworks.music.data.repository.LyricsState
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
+import com.craftworks.music.chords.chordAt
 import com.craftworks.music.chords.chordNamesByLine
 import com.craftworks.music.chords.chordsOf
 import com.craftworks.music.ui.playing.lyrics.ChordBar
@@ -149,9 +151,11 @@ fun LyricsView(
             .getOrDefault(emptyList())
     }
     val chordNames = remember(chords) { chordNamesByLine(chords) }
+    // read at each position, recomposing the chord bar only when the chord changes
+    val chordNow by remember(chords) { derivedStateOf { chordAt(chords, currentPositionLyrics.toLong()) } }
 
-    val timestamps = remember (lyrics, chords) {
-        (chords.map { it.atMs.toInt() }.asSequence() + lyrics.lines.asSequence()
+    val lineTimestamps = remember (lyrics) {
+        lyrics.lines.asSequence()
             .flatMap { lyric ->
                 val timestamps = mutableListOf(lyric.startMs)
                 lyric.endMs?.let { timestamps.add(it) }
@@ -162,11 +166,16 @@ fun LyricsView(
                     }
                 }
                 timestamps
-            })
+            }
             .distinct()
             .sorted()
             .toList()
     }
+    // the position also follows the chords, which the scroll does not need; read anew by the
+    // tracking loops, as the chords change once the player knows the song's length
+    val positionTimestamps by rememberUpdatedState(
+        remember(lineTimestamps, chords) { (lineTimestamps + chords.map { it.atMs.toInt() }).distinct().sorted() }
+    )
 
     // Update current position only each lyrics change.
     LaunchedEffect(mediaController, lyrics) {
@@ -184,7 +193,7 @@ fun LyricsView(
                 while (isActive) {
                     position = mediaController.currentPosition.toInt()
                     currentPositionLyrics = position
-                    delay(getNextUpdateDelay(position, timestamps).milliseconds)
+                    delay(getNextUpdateDelay(position, positionTimestamps).milliseconds)
                 }
             }
 
@@ -195,7 +204,7 @@ fun LyricsView(
                 while (isActive) {
                     position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed
                     currentPositionScroll = position
-                    delay(getNextUpdateDelay(position, timestamps).milliseconds)
+                    delay(getNextUpdateDelay(position, lineTimestamps).milliseconds)
                 }
             }
         }
@@ -214,7 +223,7 @@ fun LyricsView(
                         while (isActive) {
                             position = mediaController.currentPosition.toInt()
                             currentPositionLyrics = position
-                            delay(getNextUpdateDelay(position, timestamps).milliseconds)
+                            delay(getNextUpdateDelay(position, positionTimestamps).milliseconds)
                         }
                     }
 
@@ -225,7 +234,7 @@ fun LyricsView(
                         while (isActive) {
                             position = mediaController.currentPosition.toInt() + lyricsAnimationSpeed / 2
                             currentPositionScroll = position
-                            delay(getNextUpdateDelay(position, timestamps).milliseconds)
+                            delay(getNextUpdateDelay(position, lineTimestamps).milliseconds)
                         }
                     }
                 } else {
@@ -400,7 +409,7 @@ fun LyricsView(
                         .padding(paddingValues)
                 ) {
                     if (chords.isNotEmpty()) {
-                        ChordBar(chords, currentPositionLyrics, color)
+                        ChordBar(chordNow, color)
                     }
                     LazyColumn(
                         modifier = Modifier

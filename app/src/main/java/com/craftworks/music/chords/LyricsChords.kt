@@ -36,13 +36,13 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<PlacedChord> {
     return placedChords(sheet, synced, songEndMs)
 }
 
-/** The chord playing at a moment, and the next one with when it is struck. */
-data class ChordNow(val current: String?, val next: String?, val nextAtMs: Long?)
+/** The chord playing at a moment, and the next one. */
+data class ChordNow(val current: String?, val next: String?)
 
 /** The chord playing at [positionMs] among [chords], which are in the order they are struck. */
 fun chordAt(chords: List<PlacedChord>, positionMs: Long): ChordNow {
     val next = chords.indexOfFirst { it.atMs > positionMs }.takeIf { it >= 0 } ?: chords.size
-    return ChordNow(chords.getOrNull(next - 1)?.chord, chords.getOrNull(next)?.chord, chords.getOrNull(next)?.atMs)
+    return ChordNow(chords.getOrNull(next - 1)?.chord, chords.getOrNull(next)?.chord)
 }
 
 /** The chords sung on each synced line, by its index, in order. */

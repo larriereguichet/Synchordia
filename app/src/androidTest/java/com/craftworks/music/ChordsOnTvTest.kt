@@ -44,9 +44,10 @@ class ChordsOnTvTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
     private val args = InstrumentationRegistry.getArguments()
 
-    /** What the test did, for its failure message: a TV's log is too short to keep it. */
+    /** What the test clicked, for its failure messages: a TV's log is too short to keep it. */
     private val trace = mutableListOf<String>()
 
     @Test
@@ -54,32 +55,33 @@ class ChordsOnTvTest {
         val album = args.getString("album")
         val song = args.getString("song")
         assumeTrue("needs the album and song arguments", album != null && song != null)
+        album!!
+        song!!
 
         clickNear(hasContentDescription(compose.activity.getString(R.string.nav_search)))
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), TIMEOUT)
         compose.onAllNodes(hasSetTextAction()).onFirst().apply {
-            performTextInput(album!!)
+            performTextInput(album)
             performImeAction()
         }
-        clickNear(hasText(album!!))
+        clickNear(hasText(album))
         // the album, not the search, whose results may hold the song too
         compose.waitUntilDoesNotExist(hasSetTextAction(), TIMEOUT)
-        clickNear(hasText(song!!))
+        clickNear(hasText(song))
 
         // Read off the screen by UI Automator: while a song plays its lyrics never stop moving, and
         // Compose's queries wait for them to. Compose's waitUntil still drives the test's clock,
         // which the app's coroutines, playing the song and opening its screen, run on.
-        val device = UiDevice.getInstance(instrumentation)
         val chordBar = runCatching {
             compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.textStartsWith("→ ")) }
         }
         screenshot()
-        assertTrue("no chord bar while $song plays, after:\n" + trace.joinToString("\n"), chordBar.isSuccess)
+        assertTrue("no chord bar while $song plays, after:\n${trace.joinToString("\n")}", chordBar.isSuccess)
     }
 
     @After
     fun pause() {
-        UiDevice.getInstance(instrumentation).executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
+        device.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
     }
 
     /**
@@ -88,32 +90,36 @@ class ChordsOnTvTest {
      * as an album's card above its title or a track's number box beside its name.
      */
     private fun clickNear(matcher: SemanticsMatcher) {
+        val shown = matcher and !hasSetTextAction() // not the search field the text was typed in
         try {
-            compose.waitUntilAtLeastOneExists(matcher and !hasSetTextAction(), TIMEOUT)
+            compose.waitUntilAtLeastOneExists(shown, TIMEOUT)
         } catch (e: ComposeTimeoutException) {
-            throw AssertionError("nothing shows $matcher; on screen:\n" + compose.onRoot().printToString(maxDepth = 12), e)
+            throw AssertionError("nothing shows $matcher, after:\n${trace.joinToString("\n")}\non screen:\n" +
+                compose.onRoot().printToString(maxDepth = 12), e)
         }
-        val found = compose.onAllNodes(matcher and !hasSetTextAction()).onFirst()
-        trace += ("found $matcher: ${found.fetchSemanticsNode().let { "${it.boundsInRoot} ${it.config}" }}")
-        if (SemanticsActions.OnClick in found.fetchSemanticsNode().config) {
+        val found = compose.onAllNodes(shown).onFirst()
+        val node = found.fetchSemanticsNode()
+        if (SemanticsActions.OnClick in node.config) {
+            trace += "clicked ${node.boundsInRoot}"
             found.performSemanticsAction(SemanticsActions.OnClick)
             return
         }
-        val target = found.fetchSemanticsNode().boundsInRoot
+        val target = node.boundsInRoot
         val clickables = compose.onAllNodes(hasClickAction())
+        val bounds = clickables.fetchSemanticsNodes().map { it.boundsInRoot }
         // the closest, and of those holding it, the smallest rather than a whole screen
-        val nearest = clickables.fetchSemanticsNodes().indices.minWith(compareBy({ i ->
-            val b = clickables[i].fetchSemanticsNode().boundsInRoot
+        val nearest = bounds.indices.minWith(compareBy({ i ->
+            val b = bounds[i]
             maxOf(b.left - target.right, target.left - b.right, 0f) + maxOf(b.top - target.bottom, target.top - b.bottom, 0f)
-        }, { i -> clickables[i].fetchSemanticsNode().boundsInRoot.let { it.width * it.height } }))
-        trace += ("clicked near it: ${clickables[nearest].fetchSemanticsNode().let { "${it.boundsInRoot} ${it.config}" }}")
+        }, { i -> bounds[i].width * bounds[i].height }))
+        trace += "clicked ${bounds[nearest]}, near ${target}"
         clickables[nearest].performSemanticsAction(SemanticsActions.OnClick)
     }
 
     /** What the screen showed, for a person to look at: the test cannot tell a chord from its place. */
     private fun screenshot() {
         val dir = instrumentation.targetContext.getExternalFilesDir(null) ?: return
-        UiDevice.getInstance(instrumentation).takeScreenshot(File(dir, "chords-on-tv.png"))
+        device.takeScreenshot(File(dir, "chords-on-tv.png"))
     }
 
     private companion object {
