@@ -18,8 +18,8 @@ data class TimedChord(val chord: String, val atMs: Long)
  */
 private class SongLine(val text: String?, val chords: List<Placed>, val beats: Int)
 
-/** A chord in its line: at a character of the lyrics (0 in a grid), and at a beat. */
-private class Placed(val chord: String, val at: Int, val beat: Int)
+/** A chord in its line: at a character of the lyrics (0 in a grid), and at a beat, or within one. */
+private class Placed(val chord: String, val at: Int, val beat: Double)
 
 private val CHORD = Regex("""\[([^\]]+)]""")
 
@@ -101,7 +101,7 @@ private fun spread(lines: List<SongLine>, fromMs: Long, toMs: Long): List<TimedC
     val beats = lines.sumOf { it.beats }
     var beatsBefore = 0
     return lines.flatMap { line ->
-        line.chords.map { TimedChord(it.chord, fromMs + (toMs - fromMs) * (beatsBefore + it.beat) / beats) }
+        line.chords.map { TimedChord(it.chord, fromMs + ((toMs - fromMs) * (beatsBefore + it.beat) / beats).toLong()) }
             .also { beatsBefore += line.beats }
     }
 }
@@ -197,11 +197,14 @@ private fun sungLines(chordPro: String): List<SongLine> {
     return sung
 }
 
-/** A {directive}: its name, then its -selector, the instrument it is for: {start_of_chorus-guitar}. */
-private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:[\s:].*)?}""")
+/**
+ * A {directive}: its name, then its -selector, the instrument it is for, then its value:
+ * {capo-guitar: 3}.
+ */
+internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:[\s:]\s*(.*?))?\s*}""")
 
 /** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
-private fun isOurs(selector: String) =
+internal fun isOurs(selector: String) =
     selector.isEmpty() || selector == "guitar" || selector.length > 1 && selector.endsWith("!") && selector != "guitar!"
 
 private val SHORT_DIRECTIVES = mapOf(
@@ -223,7 +226,7 @@ private fun lyricsLine(line: String): SongLine {
     for (m in CHORD.findAll(line)) {
         text.append(line, from, m.range.first)
         val chord = m.groupValues[1]
-        if (!chord.startsWith("*")) chords += Placed(chord, text.length, beat = chords.size)
+        if (!chord.startsWith("*")) chords += Placed(chord, text.length, beat = chords.size.toDouble())
         from = m.range.last + 1
     }
     text.append(line, from, line.length)
@@ -231,25 +234,27 @@ private fun lyricsLine(line: String): SongLine {
 }
 
 /**
- * A grid's lines, read one after the other: between its bar lines each symbol is a beat, a chord or
- * "." or "/" holding the chord before; "%" plays the last measure again, "%%" the last two. Text
- * before the first bar line or after the last is a margin note.
+ * A grid's lines, read one after the other: between its bar lines, whatever their kind, each symbol is
+ * a beat: a chord, chords sharing it ("G~D"), or "." or "/" holding the chord before; "%" plays the
+ * last measure again, "%%" the last two. Text before the first bar line or after the last is a margin
+ * note.
  */
 private class Grid {
-    private val measures = mutableListOf<List<String?>>()
+    /** Each beat of a measure, as the chords struck on it, none when it holds the chord before. */
+    private val measures = mutableListOf<List<List<String>>>()
 
     fun line(line: String): SongLine {
-        val tokens = line.split(SPACES)
-        val bars = tokens.indices.filter { '|' in tokens[it] }
-        val beats = mutableListOf<String?>()
-        var measure = mutableListOf<String?>()
-        fun close(played: List<String?>) {
+        val tokens = line.replace(BAR, " | ").trim().split(SPACES)
+        val bars = tokens.indices.filter { tokens[it] == "|" }
+        val beats = mutableListOf<List<String>>()
+        var measure = mutableListOf<List<String>>()
+        fun close(played: List<List<String>>) {
             beats += played
             measures += played
         }
         for (token in tokens.subList(bars.firstOrNull() ?: 0, (bars.lastOrNull() ?: -1) + 1)) {
             when {
-                '|' in token -> if (measure.isNotEmpty()) {
+                token == "|" -> if (measure.isNotEmpty()) {
                     close(measure)
                     measure = mutableListOf()
                 }
@@ -260,16 +265,21 @@ private class Grid {
                     measure = mutableListOf()
                     lastTwo.forEach(::close)
                 }
-                token == "." || token == "/" -> measure += null
-                else -> measure += token
+                token == "." || token == "/" -> measure += emptyList<String>()
+                else -> measure += token.split('~')
             }
         }
-        val chords = beats.mapIndexedNotNull { beat, chord -> chord?.let { Placed(it, at = 0, beat) } }
+        val chords = beats.flatMapIndexed { beat, cell ->
+            cell.mapIndexed { k, chord -> Placed(chord, at = 0, beat + k.toDouble() / cell.size) }
+        }
         return SongLine(null, chords, beats.size)
     }
 }
 
 private val SPACES = Regex("""\s+""")
+
+/** A bar line of any kind, its repeat marks or volta number included: "|", "||", "|:", ":|", "|.", "|2>". */
+private val BAR = Regex(""":?\|\|?[.:]?(?:\d+>)?""")
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are

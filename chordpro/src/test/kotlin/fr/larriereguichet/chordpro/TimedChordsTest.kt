@@ -151,6 +151,43 @@ class TimedChordsTest {
     }
 
     @Test
+    fun chordsSharingABeatSplitIt() {
+        val song = """
+            {start_of_grid}
+            | G~D . C . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 8_000, text = "Under a paper moon"))
+
+        // 4 beats until the first line, two seconds each; D takes the second half of G's beat
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 1_000), TimedChord("C", 4_000), TimedChord("G", 8_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aChordWrittenAgainstABarLineIsStillPlayed() {
+        val song = """
+            {start_of_grid}
+            |G . |:D . :|| C .|.
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 6_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 2_000), TimedChord("C", 4_000), TimedChord("G", 6_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
     fun aChorusIsSungAgainWhereverTheSongCallsIt() {
         val song = """
             {start_of_chorus}
