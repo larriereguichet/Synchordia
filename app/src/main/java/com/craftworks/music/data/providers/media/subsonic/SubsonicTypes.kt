@@ -542,7 +542,7 @@ data class SubsonicStructuredLyrics(
                         splitMultipleBg(words).forEach {
                             toGroup.add(
                                 Lyric(
-                                    text = it.fastJoinToString(""),
+                                    text = it.fastJoinToString("") { word -> word.text },
                                     words = it,
                                     startMs = lineStart,
                                     endMs = lineEnd,
