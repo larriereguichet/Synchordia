@@ -61,31 +61,39 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): Li
  * Where the chord at [at] of a chord sheet's line falls in its synced line, the two texts possibly
  * differing: on the same word, the one nearest by rank when the word occurs there more than once;
  * at the same rank among the words when it does not occur there at all; at the same place within
- * the word; at the line's end when it follows the last word.
+ * the word; right after the word it follows when it comes after the last, the line's end if that
+ * word ends the synced line too.
  */
 private fun offsetIn(syncedText: String, songText: String, at: Int): Int {
     val songWords = WORD.findAll(normalized(songText)).toList()
     val syncedWords = WORD.findAll(normalized(syncedText)).toList()
     if (songWords.isEmpty() || syncedWords.isEmpty()) return 0
+    fun targetOf(k: Int): Int {
+        val rank = k.toDouble() / songWords.size
+        return syncedWords.indices
+            .filter { syncedWords[it].value == songWords[k].value }
+            .minByOrNull { abs(it.toDouble() / syncedWords.size - rank) }
+            ?: (rank * syncedWords.size).toInt()
+    }
     val k = songWords.indexOfFirst { it.range.last >= at }
-    if (k < 0) return syncedText.length
-    val rank = k.toDouble() / songWords.size
-    val target = syncedWords.indices
-        .filter { syncedWords[it].value == songWords[k].value }
-        .minByOrNull { abs(it.toDouble() / syncedWords.size - rank) }
-        ?: (rank * syncedWords.size).toInt()
+    if (k < 0) {
+        val last = targetOf(songWords.lastIndex)
+        return if (last == syncedWords.lastIndex) syncedText.length else syncedWords[last].range.last + 1
+    }
+    val target = targetOf(k)
     val withinWord = (at - songWords[k].range.first).coerceIn(0, syncedWords[target].value.length - 1)
     return syncedWords[target].range.first + withinWord
 }
 
 /**
  * When each synced line ends: the next one's start; for the last, as long after its start as the line
- * before lasted, within the song, and never before it starts.
+ * before lasted, within the song; never before the line starts.
  */
 private fun endsOf(lyrics: List<SyncedLine>, songEndMs: Long): List<Long> {
     val lastMs = lyrics.lastOrNull()?.startMs ?: return emptyList()
     val asLongMs = lyrics.getOrNull(lyrics.size - 2)?.let { 2 * lastMs - it.startMs } ?: songEndMs
-    return lyrics.drop(1).map { it.startMs } + minOf(asLongMs, songEndMs).coerceAtLeast(lastMs)
+    return lyrics.zipWithNext { line, next -> maxOf(line.startMs, next.startMs) } +
+        minOf(asLongMs, songEndMs).coerceAtLeast(lastMs)
 }
 
 /** The chords of [lines], one after the other, each at its beat, spread from [fromMs] until [toMs]. */
@@ -194,7 +202,7 @@ private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:[\s:].*)?}""")
 
 /** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
 private fun isOurs(selector: String) =
-    selector.isEmpty() || selector == "guitar" || selector.endsWith("!") && selector != "guitar!"
+    selector.isEmpty() || selector == "guitar" || selector.length > 1 && selector.endsWith("!") && selector != "guitar!"
 
 private val SHORT_DIRECTIVES = mapOf(
     "soc" to "start_of_chorus", "eoc" to "end_of_chorus",
@@ -269,7 +277,8 @@ private val SPACES = Regex("""\s+""")
  */
 private fun timeAt(offset: Int, line: SyncedLine, endMs: Long): Long {
     var wordStart = 0
-    for (word in line.words) {
+    // past the text, as a chord after the last word is, even when that word carries a trailing space
+    if (offset < line.text.length) for (word in line.words) {
         if (offset < wordStart + word.text.length) return word.startMs
         wordStart += word.text.length
     }

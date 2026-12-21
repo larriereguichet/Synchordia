@@ -562,4 +562,51 @@ class TimedChordsTest {
             timedChords(song, lyrics, SONG_END),
         )
     }
+
+    @Test
+    fun aLineStampedBeforeTheOneBeforeItDoesNotBreakTheTiming() {
+        val song = "[G]Under a paper [D]moon\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 20_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 15_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", 20_000), TimedChord("D", 20_000)),
+            timedChords(song, lyrics, SONG_END).take(2),
+        )
+    }
+
+    @Test
+    fun aChordAfterTheSheetsLastWordFollowsThatWordWhenTheLyricsGoOn() {
+        val song = "[G]Under a paper moon [D]\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon tonight"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        // right after "moon", 18 of 26 characters into the line
+        assertEquals(
+            listOf(TimedChord("G", 12_000), TimedChord("D", 14_769), TimedChord("A", 16_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aLastWordWithItsTrailingSpaceStillEndsTheLine() {
+        val song = "[G]Under a paper moon [D]\n[A]Over a river"
+        val words = listOf(
+            TimedWord(12_000, "Under "), TimedWord(12_400, "a "),
+            TimedWord(12_700, "paper "), TimedWord(13_300, "moon "),
+        )
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon", words = words),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", 12_000), TimedChord("D", 16_000), TimedChord("A", 16_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
 }
