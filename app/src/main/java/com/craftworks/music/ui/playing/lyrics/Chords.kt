@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,11 +80,12 @@ fun ChordedLine(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) { (chordMeasurables, pieceMeasurables), constraints ->
-        // a word wider than the line wraps inside itself, as a line's text does
+        // a piece wider than the line, a long word, wraps inside itself; a chord name never does
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val natural = Constraints(maxWidth = if (constraints.hasBoundedWidth) maxWidth else Constraints.Infinity)
-        val chordPlaceables = chordMeasurables.map { it.measure(natural) }
-        val piecePlaceables = pieceMeasurables.map { it.measure(natural) }
+        val chordPlaceables = chordMeasurables.map { it.measure(Constraints()) }
+        val piecePlaceables = pieceMeasurables.map {
+            it.measure(Constraints(maxWidth = if (constraints.hasBoundedWidth) maxWidth else Constraints.Infinity))
+        }
         val line = layoutChordLine(
             chords.indices.map { i -> PieceSize(piecePlaceables[i].width, chords[i]?.let { chordPlaceables[i].width }, endsWord[i]) },
             maxWidth, CHORD_GAP.roundToPx(),
@@ -97,14 +99,18 @@ fun ChordedLine(
             val rowTops = rowHeights.runningFold(0) { top, height -> top + height }
             chords.indices.forEach {
                 val row = line.rows[it]
-                // from the line's start, mirrored right to left; a row too wide starts at it
-                val start = when (alignment) {
-                    NowPlayingAlignment.LEFT -> 0
-                    NowPlayingAlignment.CENTER -> (width - line.rowWidths[row]) / 2
-                    NowPlayingAlignment.RIGHT -> width - line.rowWidths[row]
+                // the pieces in their text's order; LEFT and RIGHT the line's start and end, which
+                // a right-to-left system language swaps, as it does a plain line's; a row too wide
+                // starts at the edge
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val toStart = (alignment == NowPlayingAlignment.LEFT) != rtl
+                val left = when {
+                    alignment == NowPlayingAlignment.CENTER -> (width - line.rowWidths[row]) / 2
+                    toStart -> 0
+                    else -> width - line.rowWidths[row]
                 }.coerceAtLeast(0) + line.x[it]
-                if (chords[it] != null) chordPlaceables[it].placeRelative(start, rowTops[row])
-                piecePlaceables[it].placeRelative(start, rowTops[row] + chordHeight)
+                if (chords[it] != null) chordPlaceables[it].place(left, rowTops[row])
+                piecePlaceables[it].place(left, rowTops[row] + chordHeight)
             }
         }
     }
