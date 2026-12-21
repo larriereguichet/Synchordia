@@ -495,8 +495,10 @@ data class SubsonicStructuredLyrics(
 
             cueLine.forEach { cLine ->
                 val agent = agents?.find { it.id == cLine.agentId }
-                val lyricsRole = when (agent?.role) {
-                    "main" -> LyricsRole.MAIN
+                val lyricsRole = when {
+                    // lyrics declaring no singers, as most word-timed ones, are the main voice's
+                    agents.isNullOrEmpty() -> LyricsRole.MAIN
+                    agent?.role == "main" -> LyricsRole.MAIN
                     else -> LyricsRole.BG
                 }
 
