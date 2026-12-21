@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.craftworks.music.player.ChoraMediaLibraryService
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -35,6 +36,7 @@ import java.io.File
  * skipped:
  *   adb shell am instrument -w -e album "'Pablo Honey'" -e song Creep \
  *     com.craftworks.music.dev.test/androidx.test.runner.AndroidJUnitRunner
+ * With -e at <ms>, its screenshot is taken at that moment of the song, a chorus say.
  * It acts through the app's semantics, not the remote: on a TV, UI Automator's accessibility
  * connection keeps the navigation drawer open and the focus from leaving the home screen.
  */
@@ -89,6 +91,11 @@ class ChordsOnTvTest {
         val chordBar = runCatching {
             compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.textStartsWith("→ ")) }
         }
+        args.getString("at")?.toLongOrNull()?.let { at ->
+            instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.seekTo(at) }
+            // waiting on the test's clock, which the app's coroutines run on
+            runCatching { compose.waitUntil(SETTLE) { false } }
+        }
         screenshot()
         assertTrue("no chord bar while $song plays, after:\n${trace.joinToString("\n")}", chordBar.isSuccess)
     }
@@ -139,5 +146,7 @@ class ChordsOnTvTest {
     private companion object {
         const val TIMEOUT = 15_000L
         const val PLAYING_TIMEOUT = 45_000L
+        /** How long the lyrics take to scroll to where the song was moved. */
+        const val SETTLE = 4_000L
     }
 }
