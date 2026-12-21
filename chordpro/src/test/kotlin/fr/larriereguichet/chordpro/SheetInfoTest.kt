@@ -37,6 +37,16 @@ class SheetInfoTest {
     }
 
     @Test
+    fun spacesAroundTheColonAreAllowed() {
+        assertEquals(SheetInfo(key = "G", capo = 3), sheetInfo("{key : G}\n{capo :3}"))
+    }
+
+    @Test
+    fun aCapoForTheGuitarWinsOverOneForAnyInstrument() {
+        assertEquals(SheetInfo(key = null, capo = 3), sheetInfo("{capo: 0}\n{capo-guitar: 3}"))
+    }
+
+    @Test
     fun aCapoThatIsNoNumberIsIgnored() {
         assertEquals(SheetInfo(key = null, capo = null), sheetInfo("{capo: second fret}"))
     }

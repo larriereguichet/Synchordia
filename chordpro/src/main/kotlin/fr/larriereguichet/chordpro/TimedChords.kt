@@ -1,6 +1,7 @@
 package fr.larriereguichet.chordpro
 
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** A line of synced lyrics, as a lyrics provider times it; its words when it times them too. */
 data class SyncedLine(val startMs: Long, val text: String, val words: List<TimedWord> = emptyList())
@@ -101,7 +102,7 @@ private fun spread(lines: List<SongLine>, fromMs: Long, toMs: Long): List<TimedC
     val beats = lines.sumOf { it.beats }
     var beatsBefore = 0
     return lines.flatMap { line ->
-        line.chords.map { TimedChord(it.chord, fromMs + ((toMs - fromMs) * (beatsBefore + it.beat) / beats).toLong()) }
+        line.chords.map { TimedChord(it.chord, fromMs + ((toMs - fromMs) * (beatsBefore + it.beat) / beats).roundToLong()) }
             .also { beatsBefore += line.beats }
     }
 }
@@ -201,7 +202,7 @@ private fun sungLines(chordPro: String): List<SongLine> {
  * A {directive}: its name, then its -selector, the instrument it is for, then its value:
  * {capo-guitar: 3}.
  */
-internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:[\s:]\s*(.*?))?\s*}""")
+internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:\s*[\s:]\s*(.*?))?\s*}""")
 
 /** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
 internal fun isOurs(selector: String) =
@@ -235,9 +236,9 @@ private fun lyricsLine(line: String): SongLine {
 
 /**
  * A grid's lines, read one after the other: between its bar lines, whatever their kind, each symbol is
- * a beat: a chord, or "." or "/" holding the chord before, or several sharing it ("G~D"); "%" plays the
- * last measure again, "%%" the last two. Text before the first bar line or after the last is a margin
- * note.
+ * a beat: a chord, or "." or "/" holding the chord before, or several sharing it ("G~D", "~D" holding
+ * before D); "%" plays the last measure again, "%%" the last two. Text before the first bar line or
+ * after the last is a margin note. A repeat is played once, as written.
  */
 private class Grid {
     /** Each beat of a measure, as its share of chords, a null one holding the chord before. */
@@ -264,7 +265,7 @@ private class Grid {
                     measure = mutableListOf()
                     lastTwo.forEach(::close)
                 }
-                else -> measure += token.split('~').map { it.takeUnless { it == "." || it == "/" } }
+                else -> measure += token.split('~').map { it.takeUnless { it.isEmpty() || it == "." || it == "/" } }
             }
         }
         val chords = beats.flatMapIndexed { beat, cell ->
