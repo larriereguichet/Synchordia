@@ -1,5 +1,7 @@
 package fr.larriereguichet.chordpro
 
+import kotlin.math.abs
+
 /** A line of synced lyrics, as a lyrics provider times it; its words when it times them too. */
 data class SyncedLine(val startMs: Long, val text: String, val words: List<TimedWord> = emptyList())
 
@@ -23,15 +25,15 @@ private val CHORD = Regex("""\[([^\]]+)]""")
 
 /**
  * Each chord of the song, timed: on its synced line when its line has one, else spread over the
- * time between the synced lines around it, as an intro or a solo is played; over the second half of
- * the line before when no time is left between them; in the order they sound.
+ * time between the synced lines around it, as an intro or a solo is played; from halfway between the
+ * last chord of the line before and the next line when no time is left between them.
  */
 fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): List<TimedChord> {
     val song = sungLines(chordPro)
     val endsMs = endsOf(lyrics, songEndMs)
     val timed = mutableListOf<TimedChord>()
     val unsung = mutableListOf<SongLine>()
-    var lastStartMs = 0L
+    var lastChordMs = 0L
     var freeFromMs = 0L
     for ((line, j) in song.zip(align(song, lyrics))) {
         if (j == null) {
@@ -39,19 +41,36 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): Li
             continue
         }
         val startMs = lyrics[j].startMs
-        val fromMs = if (freeFromMs < startMs) freeFromMs else (lastStartMs + startMs) / 2
+        val fromMs = if (freeFromMs < startMs) freeFromMs else (lastChordMs + startMs) / 2
         timed += spread(unsung, fromMs, startMs)
         unsung.clear()
-        // the two texts may differ: a chord keeps its share of the line
-        val songLength = line.text.orEmpty().length.coerceAtLeast(1)
-        timed += line.chords.map {
-            TimedChord(it.chord, timeAt(it.at * lyrics[j].text.length / songLength, lyrics[j], endsMs[j]))
+        val sung = line.chords.map {
+            val at = offsetIn(lyrics[j].text, line.text.orEmpty(), it.at)
+            TimedChord(it.chord, timeAt(at, lyrics[j], endsMs[j]))
         }
-        lastStartMs = startMs
+        timed += sung
+        lastChordMs = sung.lastOrNull()?.atMs ?: startMs
         freeFromMs = endsMs[j]
     }
-    timed += spread(unsung, freeFromMs, songEndMs.coerceAtLeast(freeFromMs))
-    return timed.sortedBy { it.atMs }
+    return timed + spread(unsung, freeFromMs, songEndMs.coerceAtLeast(freeFromMs))
+}
+
+/**
+ * Where the chord at [at] of a chord sheet's line falls in its synced line, the two texts possibly
+ * differing: on the same word, the one nearest by rank when the word occurs there more than once;
+ * at the same rank among the words when it does not occur there at all.
+ */
+private fun offsetIn(syncedText: String, songText: String, at: Int): Int {
+    val songWords = WORD.findAll(normalized(songText)).toList()
+    val syncedWords = WORD.findAll(normalized(syncedText)).toList()
+    if (songWords.isEmpty() || syncedWords.isEmpty()) return 0
+    val k = songWords.indexOfFirst { it.range.last >= at }.takeIf { it >= 0 } ?: songWords.lastIndex
+    val rank = k.toDouble() / songWords.size
+    val target = syncedWords.indices
+        .filter { syncedWords[it].value == songWords[k].value }
+        .minByOrNull { abs(it.toDouble() / syncedWords.size - rank) }
+        ?: (rank * syncedWords.size).toInt()
+    return syncedWords[target].range.first
 }
 
 /**
@@ -114,9 +133,14 @@ private const val MATCH = 0.5
 
 private val WORD = Regex("""[\p{L}\p{N}']+""")
 
-/** A line's words, lowercased, with how many times each occurs. */
+/** A line's words with how many times each occurs. */
 private fun wordCounts(text: String) =
-    WORD.findAll(text.lowercase().replace('’', '\'')).map { it.value }.groupingBy { it }.eachCount()
+    WORD.findAll(normalized(text)).map { it.value }.groupingBy { it }.eachCount()
+
+/** A text lowercased, its apostrophes straight, as long as it was. */
+private fun normalized(text: String) = text.lowercase().replace(APOSTROPHES, "'")
+
+private val APOSTROPHES = Regex("[’‘ʼ]")
 
 /**
  * The song's lines in the order they are played: the last chorus again at each {chorus}, a grid's
@@ -127,30 +151,38 @@ private fun sungLines(chordPro: String): List<SongLine> {
     val sung = mutableListOf<SongLine>()
     var chorus = mutableListOf<SongLine>()
     var section: String? = null
+    var skipped = false // a section in another notation, or for another instrument
     var grid = Grid()
     for (raw in chordPro.lines()) {
         val line = raw.trim()
-        val directive = DIRECTIVE.matchEntire(line)?.groupValues?.get(1)?.let { SHORT_DIRECTIVES[it] ?: it }
+        val match = DIRECTIVE.matchEntire(line)
+        val directive = match?.groupValues?.get(1)?.let { SHORT_DIRECTIVES[it] ?: it }
+        val ours = match?.groupValues?.get(2).orEmpty() in OUR_SELECTORS
         when {
-            directive == null -> if (line.isNotEmpty() && !line.startsWith("#") && section !in NOT_CHORDS) {
+            directive == null -> if (line.isNotEmpty() && !line.startsWith("#") && !skipped) {
                 val played = if (section == "grid") grid.line(line) else lyricsLine(line)
                 sung += played
                 if (section == "chorus") chorus += played
             }
             directive.startsWith("start_of_") -> {
                 section = directive.removePrefix("start_of_")
+                skipped = !ours || section in NOT_CHORDS
+                if (skipped) continue
                 if (section == "chorus") chorus = mutableListOf()
                 if (section == "grid") grid = Grid()
             }
-            directive.startsWith("end_of_") -> section = null
-            directive == "chorus" -> sung += chorus
+            directive == "end_of_$section" -> { section = null; skipped = false }
+            directive == "chorus" && ours -> sung += chorus
         }
     }
     return sung
 }
 
-/** A {directive}, its name captured without a -selector: {start_of_chorus-guitar} starts a chorus. */
-private val DIRECTIVE = Regex("""\{\s*(\w+)[^:}]*(:.*)?}""")
+/** A {directive}: its name, then its -selector, the instrument it is for: {start_of_chorus-guitar}. */
+private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-(\w+))?(?:[\s:].*)?}""")
+
+/** The selectors of the sections a guitar plays: none, or guitar. */
+private val OUR_SELECTORS = setOf("", "guitar")
 
 private val SHORT_DIRECTIVES = mapOf(
     "soc" to "start_of_chorus", "eoc" to "end_of_chorus",
@@ -199,7 +231,10 @@ private class Grid {
                     measure = mutableListOf()
                 }
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
-                token == "%%" -> measure += measures.takeLast(2).flatten()
+                token == "%%" -> measures.takeLast(2).forEach {
+                    beats += it
+                    measures += it
+                }
                 token == "." || token == "/" -> measure += null
                 else -> measure += token
             }
