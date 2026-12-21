@@ -22,6 +22,7 @@ import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.chords.PieceSize
 import com.craftworks.music.chords.SyllableChords
 import com.craftworks.music.chords.layoutChordLine
+import com.craftworks.music.chords.syllableSlots
 import com.craftworks.music.chords.chordsOver
 import com.craftworks.music.chords.piecesOf
 import com.craftworks.music.ui.playing.NowPlayingAlignment
@@ -78,10 +79,11 @@ fun ChordedLine(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) { (chordMeasurables, pieceMeasurables), constraints ->
-        val natural = Constraints()
+        // a word wider than the line wraps inside itself, as a line's text does
+        val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        val natural = Constraints(maxWidth = if (constraints.hasBoundedWidth) maxWidth else Constraints.Infinity)
         val chordPlaceables = chordMeasurables.map { it.measure(natural) }
         val piecePlaceables = pieceMeasurables.map { it.measure(natural) }
-        val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         val line = layoutChordLine(
             chords.indices.map { i -> PieceSize(piecePlaceables[i].width, chords[i]?.let { chordPlaceables[i].width }, endsWord[i]) },
             maxWidth, CHORD_GAP.roundToPx(),
@@ -95,13 +97,14 @@ fun ChordedLine(
             val rowTops = rowHeights.runningFold(0) { top, height -> top + height }
             chords.indices.forEach {
                 val row = line.rows[it]
-                val left = when (alignment) {
+                // from the line's start, mirrored right to left; a row too wide starts at it
+                val start = when (alignment) {
                     NowPlayingAlignment.LEFT -> 0
                     NowPlayingAlignment.CENTER -> (width - line.rowWidths[row]) / 2
                     NowPlayingAlignment.RIGHT -> width - line.rowWidths[row]
-                } + line.x[it]
-                if (chords[it] != null) chordPlaceables[it].place(left, rowTops[row])
-                piecePlaceables[it].place(left, rowTops[row] + chordHeight)
+                }.coerceAtLeast(0) + line.x[it]
+                if (chords[it] != null) chordPlaceables[it].placeRelative(start, rowTops[row])
+                piecePlaceables[it].placeRelative(start, rowTops[row] + chordHeight)
             }
         }
     }
@@ -141,14 +144,8 @@ fun ChordedSyllables(
     alignment: NowPlayingAlignment,
     syllable: @Composable (Int) -> Unit,
 ) {
-    // a syllable, or the place after it, and the chord over it; a word ends with its last syllable's space
-    val slots = remember(syllables, chords) {
-        syllables.indices.flatMap { i ->
-            listOfNotNull(Triple(i, chords[i].on, false), chords[i].after?.let { Triple(null, it, false) })
-                .let { slots -> slots.mapIndexed { k, s -> if (k == slots.lastIndex && syllables[i].endsWith(" ")) s.copy(third = true) else s } }
-        }
-    }
-    ChordedLine(slots.map { it.second }, slots.map { it.third }, chordColor, alignment) { k ->
-        slots[k].first?.let { syllable(it) }
+    val slots = remember(syllables, chords) { syllableSlots(syllables, chords) }
+    ChordedLine(slots.map { it.chord }, slots.map { it.endsWord }, chordColor, alignment) { k ->
+        slots[k].syllable?.let { syllable(it) }
     }
 }

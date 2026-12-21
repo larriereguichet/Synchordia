@@ -18,6 +18,7 @@ fun layoutChordLine(pieces: List<PieceSize>, maxWidth: Int, gap: Int): ChordLine
     var cursor = 0
     var chordEnd: Int? = null // where the row's last chord ends
     var width = 0
+    var rowEmpty = true
 
     /** Places the pieces [from] until [to] at the cursor; how far they reach, chords included. */
     fun place(from: Int, to: Int): Int {
@@ -36,9 +37,8 @@ fun layoutChordLine(pieces: List<PieceSize>, maxWidth: Int, gap: Int): ChordLine
     val wordEnds = pieces.indices.filter { pieces[it].endsWord || it == pieces.lastIndex }.map { it + 1 }
     var from = 0
     for (to in wordEnds) {
-        val rowStart = cursor == 0
         var reach = place(from, to)
-        if (reach > maxWidth && !rowStart) {
+        if (reach > maxWidth && !rowEmpty) {
             rowWidths += width
             width = 0
             cursor = 0
@@ -47,8 +47,25 @@ fun layoutChordLine(pieces: List<PieceSize>, maxWidth: Int, gap: Int): ChordLine
         }
         for (i in from until to) rows[i] = rowWidths.size
         width = maxOf(width, reach)
+        rowEmpty = false
         from = to
     }
     if (pieces.isNotEmpty()) rowWidths += width
     return ChordLineLayout(x.toList(), rows.toList(), rowWidths)
 }
+
+/** A place in a word-synced line: a [syllable], by its index, or the place after one; its chord. */
+data class Slot(val syllable: Int?, val chord: String?, val endsWord: Boolean = false)
+
+/**
+ * The places of word-synced [syllables] with their [chords]: each syllable, with the chord on it, then
+ * a place of its own for a chord after it; a word ending with its last syllable's space, as the words
+ * are grouped.
+ */
+fun syllableSlots(syllables: List<String>, chords: List<SyllableChords>): List<Slot> =
+    syllables.indices.flatMap { i ->
+        val endsWord = syllables[i].endsWith(" ")
+        val after = chords[i].after
+        if (after == null) listOf(Slot(i, chords[i].on, endsWord))
+        else listOf(Slot(i, chords[i].on), Slot(null, after, endsWord))
+    }

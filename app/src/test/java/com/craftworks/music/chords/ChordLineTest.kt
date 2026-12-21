@@ -57,4 +57,25 @@ class ChordLineTest {
         assertEquals(listOf(0, 1), line.rows)
         assertEquals(listOf(0, 0), line.x)
     }
+
+    @Test
+    fun aRowStartedByAPieceWithNoWidthStillWraps() {
+        val line = layoutChordLine(
+            listOf(piece(0, chord = 10, endsWord = true), piece(120, endsWord = true)),
+            maxWidth = 100, gap = 12,
+        )
+
+        assertEquals(listOf(0, 1), line.rows)
+    }
+
+    @Test
+    fun aSyllablesChordAfterItHasAPlaceOfItsOwnBeforeTheWordEnds() {
+        assertEquals(
+            listOf(
+                Slot(syllable = 0, chord = "G"), Slot(syllable = null, chord = "C", endsWord = true),
+                Slot(syllable = 1, chord = null), Slot(syllable = 2, chord = null, endsWord = true),
+            ),
+            syllableSlots(listOf("Under ", "pa", "per "), listOf(SyllableChords("G", "C"), SyllableChords(), SyllableChords())),
+        )
+    }
 }
