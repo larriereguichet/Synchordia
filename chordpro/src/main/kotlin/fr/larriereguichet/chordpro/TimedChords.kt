@@ -255,7 +255,8 @@ private fun lyricsLine(line: String): SongLine {
  * is a margin note. A repeat's end, ":|", plays again what came since its start, "|:", or else since
  * the last repeat or the grid's start, its endings left out: the first, "|1", played the first time
  * through, the next, "|2", after the repeat, and so on; the last one lasts until a double or final
- * bar line, "||" or "|.". A count after the repeat's end, ":| x3", plays it that many times.
+ * bar line, "||" or "|.", or the end of its line. A count after the repeat's end, ":| x3", plays it
+ * that many times, from 2 to 16.
  */
 private class Grid {
     /** Each measure played, as its beats: each beat's share of chords, a null one holding the chord before. */
@@ -264,8 +265,16 @@ private class Grid {
     private val repeated = mutableListOf<List<List<String?>>>()
     /** Whether the measures read are an ending, which a repeat does not play again. */
     private var inEnding = false
+    /** Whether that ending is one after a repeat's end, which may be its last. */
+    private var afterRepeat = false
     /** What the last repeat's end played again, for a count after it. */
     private var lastRepeated = emptyList<List<List<String?>>>()
+
+    private fun endRepeat() {
+        repeated.clear()
+        inEnding = false
+        afterRepeat = false
+    }
 
     fun line(line: String): SongLine {
         val tokens = BAR.replace(line) { " ${it.value} " }.trim().split(SPACES)
@@ -294,15 +303,16 @@ private class Grid {
                     }
                     when {
                         // an ending, after which the repeated measures are played again for the next
-                        token.any { it.isDigit() } -> inEnding = true
-                        ':' in token || inEnding && (token == "||" || token == "|.") -> {
-                            repeated.clear()
-                            inEnding = false
+                        token.any { it.isDigit() } -> {
+                            inEnding = true
+                            afterRepeat = token.startsWith(":")
                         }
+                        ':' in token || inEnding && (token == "||" || token == "|.") -> endRepeat()
                     }
                 }
                 REPEAT_COUNT.matches(token) -> if (BAR.matches(previous) && previous.startsWith(":")) {
-                    repeat(token.drop(1).toInt() - 2) { lastRepeated.forEach { play(it, again = true) } }
+                    val times = token.drop(1).toIntOrNull()?.coerceIn(2, 16) ?: 2
+                    repeat(times - 2) { lastRepeated.forEach { play(it, again = true) } }
                 }
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
                 token == "%%" -> {
@@ -314,6 +324,7 @@ private class Grid {
             }
             previous = token
         }
+        if (inEnding && afterRepeat) endRepeat()
         val chords = beats.flatMapIndexed { beat, cell ->
             cell.mapIndexedNotNull { k, chord -> chord?.let { Placed(it, at = 0, beat + k.toDouble() / cell.size) } }
         }

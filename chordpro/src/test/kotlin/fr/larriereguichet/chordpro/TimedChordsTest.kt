@@ -304,6 +304,39 @@ class TimedChordsTest {
     }
 
     @Test
+    fun theLastEndingEndsWithItsLine() {
+        // what follows it, on the next line, is what the next repeat plays again
+        val song = """
+            {start_of_grid}
+            |: G . |1 A . :|2 C . |
+            | D . :|
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf("G", "A", "G", "C", "D", "D").mapIndexed { i, c -> TimedChord(c, i * 2_000L) } +
+                TimedChord("G", 12_000),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aRepeatCountIsBounded() {
+        // a sheet's typo, at most 16 times through, not 100 million
+        val song = """
+            {start_of_grid}
+            |: G . :|x100000000 D . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 34_000, text = "Under a paper moon"))
+
+        assertEquals(16, timedChords(song, lyrics, SONG_END).count { it.chord == "G" && it.atMs < 34_000 })
+    }
+
+    @Test
     fun aRepeatCountPlaysItThatManyTimes() {
         val song = """
             {start_of_grid}
