@@ -466,7 +466,7 @@ fun TvSideNavigation(
                     leadingContent = {
                         androidx.tv.material3.Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.nav_search),
                             modifier = Modifier.size(24.dp)
                         )
                     }

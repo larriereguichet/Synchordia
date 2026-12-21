@@ -28,7 +28,9 @@ private class SongLine(val text: String?, val chords: List<Placed>, val beats: I
 /** A chord in its line: at a character of the lyrics (0 in a grid), and at a beat, or within one. */
 private class Placed(val chord: String, val at: Int, val beat: Double)
 
-private val CHORD = Regex("""\[([^\]]+)]""")
+// Brackets and braces are escaped even where Java needs it not: Android's ICU regex engine refuses
+// a bare "}" or "]".
+private val CHORD = Regex("""\[([^\]]+)\]""")
 
 /**
  * Each chord of the song, timed: on its synced line when its line has one, else spread over the
@@ -214,7 +216,7 @@ private fun sungLines(chordPro: String): List<SongLine> {
  * A {directive}: its name, then its -selector, the instrument it is for, then its value:
  * {capo-guitar: 3}.
  */
-internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:}]+))?(?:\s*[\s:]\s*(.*?))?\s*}""")
+internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:\}]+))?(?:\s*[\s:]\s*(.*?))?\s*\}""")
 
 /** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
 internal fun isOurs(selector: String) =

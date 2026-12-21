@@ -1,5 +1,6 @@
 package com.craftworks.music.ui.playing
 
+import android.util.Log
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -141,7 +142,12 @@ fun LyricsView(
     // unknown until the player has loaded the track: the last line and some time after it until then
     val songEndMs = mediaController?.duration?.takeIf { it > 0 }
         ?: ((lyrics.lines.lastOrNull()?.startMs ?: 0) + 10_000L)
-    val chords = remember(lyrics, songEndMs) { chordsOf(lyrics, songEndMs) }
+    val chords = remember(lyrics, songEndMs) {
+        // the chords are an extra: a fault in them leaves the lyrics and the playback be
+        runCatching { chordsOf(lyrics, songEndMs) }
+            .onFailure { Log.w("LyricsView", "Chords not shown", it) }
+            .getOrDefault(emptyList())
+    }
     val chordNames = remember(chords) { chordNamesByLine(chords) }
 
     val timestamps = remember (lyrics, chords) {
