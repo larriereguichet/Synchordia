@@ -11,17 +11,43 @@ data class TimedChord(val chord: String, val atMs: Long)
 
 private val CHORD = Regex("""\[([^\]]+)]""")
 
-fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> =
-    align(sungLines(chordPro), lyrics).flatMap { (line, j) ->
+/**
+ * Each chord of the song, timed: on its synced line when its line has one, else spread over the
+ * time between the synced lines around it, as an intro or a solo is played; over the second half of
+ * the line before when no time is left between them.
+ */
+fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> {
+    val song = sungLines(chordPro)
+    val timed = mutableListOf<TimedChord>()
+    val unsung = mutableListOf<String>()
+    var lastStartMs = 0L
+    var freeFromMs = 0L
+    song.zip(align(song, lyrics)).forEach { (line, j) ->
+        if (j == null) {
+            unsung += chordsOf(line).map { it.first }
+            return@forEach
+        }
+        val startMs = lyrics[j].startMs
+        val fromMs = if (freeFromMs < startMs) freeFromMs else (lastStartMs + startMs) / 2
+        timed += spread(unsung, fromMs, startMs)
+        unsung.clear()
         val endMs = lyrics.getOrNull(j + 1)?.startMs
-        chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, lyrics[j], endMs)) }
+        timed += chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, lyrics[j], endMs)) }
+        lastStartMs = startMs
+        freeFromMs = endMs ?: startMs
     }
+    return timed + spread(unsung, freeFromMs, freeFromMs)
+}
+
+/** Chords evenly spread from [fromMs] until [toMs]. */
+private fun spread(chords: List<String>, fromMs: Long, toMs: Long) =
+    chords.mapIndexed { k, chord -> TimedChord(chord, fromMs + (toMs - fromMs) * k / chords.size) }
 
 /**
- * Pairs each sung line with the index of the synced line whose words it shares, in order, for the
- * most likeness overall; a line that matches none, on either side, is left out.
+ * For each sung line, the index of the synced line whose words it shares, in order, for the most
+ * likeness overall; null for a line that matches none.
  */
-private fun align(song: List<String>, lyrics: List<SyncedLine>): List<Pair<String, Int>> {
+private fun align(song: List<String>, lyrics: List<SyncedLine>): List<Int?> {
     val a = song.map { wordsOf(CHORD.replace(it, "")) }
     val b = lyrics.map { wordsOf(it.text) }
     fun match(i: Int, j: Int) = likeness(a[i], b[j]).takeIf { it >= MATCH }
@@ -30,18 +56,18 @@ private fun align(song: List<String>, lyrics: List<SyncedLine>): List<Pair<Strin
     for (i in a.indices.reversed()) for (j in b.indices.reversed()) {
         best[i][j] = maxOf(best[i + 1][j], best[i][j + 1], match(i, j)?.plus(best[i + 1][j + 1]) ?: 0.0)
     }
-    val pairs = mutableListOf<Pair<String, Int>>()
+    val matched = arrayOfNulls<Int>(a.size)
     var i = 0
     var j = 0
     while (i < a.size && j < b.size) {
         val m = match(i, j)
         when {
-            m != null && best[i][j] == m + best[i + 1][j + 1] -> pairs += song[i++] to j++
+            m != null && best[i][j] == m + best[i + 1][j + 1] -> matched[i++] = j++
             best[i][j] == best[i + 1][j] -> i++
             else -> j++
         }
     }
-    return pairs
+    return matched.toList()
 }
 
 /** The share of their words two lines have in common, from 0 to 1. */

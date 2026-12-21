@@ -67,7 +67,7 @@ class TimedChordsTest {
     }
 
     @Test
-    fun aSungLineTheLyricsLackIsSkippedWithoutShiftingTheOthers() {
+    fun aSungLineTheLyricsLackTakesTheSecondHalfOfTheLineBefore() {
         val song = "[G]Under a paper moon\n[E]A line the lyrics forgot\n[A]Over a river"
         val lyrics = listOf(
             SyncedLine(startMs = 12_000, text = "Under a paper moon"),
@@ -75,7 +75,7 @@ class TimedChordsTest {
         )
 
         assertEquals(
-            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("E", 14_000), TimedChord("A", atMs = 16_000)),
             timedChords(song, lyrics),
         )
     }
@@ -91,6 +91,17 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
+    fun anIntroOfChordsAloneIsSpreadUntilTheFirstSungLine() {
+        val song = "[G] [D]\n[G]Under a paper moon"
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(TimedChord("G", 0), TimedChord("D", 6_000), TimedChord("G", 12_000)),
             timedChords(song, lyrics),
         )
     }
@@ -124,15 +135,16 @@ class TimedChordsTest {
 
     @Test
     fun twoUnrelatedLinesInTheSamePlaceAreNotPaired() {
-        val song = "[G]Under a paper moon\n[E]A line the lyrics forgot\n[A]Over a river"
+        val song = "[G]Under a paper moon\nA line [E]the lyrics forgot\n[A]Over a river"
         val lyrics = listOf(
             SyncedLine(startMs = 12_000, text = "Under a paper moon"),
             SyncedLine(startMs = 14_000, text = "Oh, oh, oh"),
             SyncedLine(startMs = 16_000, text = "Over a river"),
         )
 
+        // paired, [E] would sit 7 characters into "Oh, oh, oh"; unpaired, it opens the free time
         assertEquals(
-            listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
+            listOf(TimedChord("G", atMs = 12_000), TimedChord("E", 14_000), TimedChord("A", atMs = 16_000)),
             timedChords(song, lyrics),
         )
     }
