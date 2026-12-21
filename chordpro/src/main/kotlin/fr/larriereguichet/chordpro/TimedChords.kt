@@ -24,9 +24,9 @@ private val CHORD = Regex("""\[([^\]]+)]""")
 /**
  * Each chord of the song, timed: on its synced line when its line has one, else spread over the
  * time between the synced lines around it, as an intro or a solo is played; over the second half of
- * the line before when no time is left between them.
+ * the line before when no time is left between them; in the order they sound.
  */
-fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long? = null): List<TimedChord> {
+fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long): List<TimedChord> {
     val song = sungLines(chordPro)
     val endsMs = endsOf(lyrics, songEndMs)
     val timed = mutableListOf<TimedChord>()
@@ -42,21 +42,26 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long? = n
         val fromMs = if (freeFromMs < startMs) freeFromMs else (lastStartMs + startMs) / 2
         timed += spread(unsung, fromMs, startMs)
         unsung.clear()
-        timed += line.chords.map { TimedChord(it.chord, timeAt(it.at, lyrics[j], endsMs[j])) }
+        // the two texts may differ: a chord keeps its share of the line
+        val songLength = line.text.orEmpty().length.coerceAtLeast(1)
+        timed += line.chords.map {
+            TimedChord(it.chord, timeAt(it.at * lyrics[j].text.length / songLength, lyrics[j], endsMs[j]))
+        }
         lastStartMs = startMs
-        freeFromMs = endsMs[j] ?: startMs
+        freeFromMs = endsMs[j]
     }
-    return timed + spread(unsung, freeFromMs, songEndMs?.coerceAtLeast(freeFromMs) ?: freeFromMs)
+    timed += spread(unsung, freeFromMs, songEndMs.coerceAtLeast(freeFromMs))
+    return timed.sortedBy { it.atMs }
 }
 
 /**
  * When each synced line ends: the next one's start; for the last, as long after its start as the line
- * before lasted, within the song.
+ * before lasted, within the song, and never before it starts.
  */
-private fun endsOf(lyrics: List<SyncedLine>, songEndMs: Long?): List<Long?> {
+private fun endsOf(lyrics: List<SyncedLine>, songEndMs: Long): List<Long> {
     val lastMs = lyrics.lastOrNull()?.startMs ?: return emptyList()
-    val asLongMs = lyrics.getOrNull(lyrics.size - 2)?.let { 2 * lastMs - it.startMs }
-    return lyrics.drop(1).map { it.startMs } + listOfNotNull(asLongMs, songEndMs).minOrNull()
+    val asLongMs = lyrics.getOrNull(lyrics.size - 2)?.let { 2 * lastMs - it.startMs } ?: songEndMs
+    return lyrics.drop(1).map { it.startMs } + minOf(asLongMs, songEndMs).coerceAtLeast(lastMs)
 }
 
 /** The chords of [lines], one after the other, each at its beat, spread from [fromMs] until [toMs]. */
@@ -111,46 +116,62 @@ private val WORD = Regex("""[\p{L}\p{N}']+""")
 
 /** A line's words, lowercased, with how many times each occurs. */
 private fun wordCounts(text: String) =
-    WORD.findAll(text.lowercase()).map { it.value }.groupingBy { it }.eachCount()
+    WORD.findAll(text.lowercase().replace('’', '\'')).map { it.value }.groupingBy { it }.eachCount()
 
 /**
  * The song's lines in the order they are played: the last chorus again at each {chorus}, a grid's
- * lines as beats, and no other {directive}, # comment or blank line.
+ * lines as beats; no other {directive}, # comment or blank line, nor a section that is not chords,
+ * such as a tab. A section ends at its end or where the next one starts.
  */
 private fun sungLines(chordPro: String): List<SongLine> {
     val sung = mutableListOf<SongLine>()
     var chorus = mutableListOf<SongLine>()
-    var inChorus = false
-    var grid: Grid? = null
+    var section: String? = null
+    var grid = Grid()
     for (raw in chordPro.lines()) {
         val line = raw.trim()
-        when (DIRECTIVE.matchEntire(line)?.groupValues?.get(1)) {
-            "start_of_chorus", "soc" -> { chorus = mutableListOf(); inChorus = true }
-            "end_of_chorus", "eoc" -> inChorus = false
-            "chorus" -> sung += chorus
-            "start_of_grid", "sog" -> grid = Grid()
-            "end_of_grid", "eog" -> grid = null
-            null -> if (line.isNotEmpty() && !line.startsWith("#")) {
-                val played = grid?.line(line) ?: lyricsLine(line)
+        val directive = DIRECTIVE.matchEntire(line)?.groupValues?.get(1)?.let { SHORT_DIRECTIVES[it] ?: it }
+        when {
+            directive == null -> if (line.isNotEmpty() && !line.startsWith("#") && section !in NOT_CHORDS) {
+                val played = if (section == "grid") grid.line(line) else lyricsLine(line)
                 sung += played
-                if (inChorus) chorus += played
+                if (section == "chorus") chorus += played
             }
+            directive.startsWith("start_of_") -> {
+                section = directive.removePrefix("start_of_")
+                if (section == "chorus") chorus = mutableListOf()
+                if (section == "grid") grid = Grid()
+            }
+            directive.startsWith("end_of_") -> section = null
+            directive == "chorus" -> sung += chorus
         }
     }
     return sung
 }
 
-/** A {directive}, its name captured: {chorus: Last time} is a chorus. */
-private val DIRECTIVE = Regex("""\{\s*([\w-]+).*}""")
+/** A {directive}, its name captured without a -selector: {start_of_chorus-guitar} starts a chorus. */
+private val DIRECTIVE = Regex("""\{\s*(\w+)[^:}]*(:.*)?}""")
 
-/** A lyrics line, its chords taken out of its text. */
+private val SHORT_DIRECTIVES = mapOf(
+    "soc" to "start_of_chorus", "eoc" to "end_of_chorus",
+    "sov" to "start_of_verse", "eov" to "end_of_verse",
+    "sob" to "start_of_bridge", "eob" to "end_of_bridge",
+    "sog" to "start_of_grid", "eog" to "end_of_grid",
+    "sot" to "start_of_tab", "eot" to "end_of_tab",
+)
+
+/** Sections written in another notation, whose brackets are not chords. */
+private val NOT_CHORDS = setOf("tab", "abc", "ly", "svg", "textblock")
+
+/** A lyrics line, its chords taken out of its text, and its [*annotations] too. */
 private fun lyricsLine(line: String): SongLine {
     val text = StringBuilder()
     val chords = mutableListOf<Placed>()
     var from = 0
     for (m in CHORD.findAll(line)) {
         text.append(line, from, m.range.first)
-        chords += Placed(m.groupValues[1], text.length, beat = chords.size)
+        val chord = m.groupValues[1]
+        if (!chord.startsWith("*")) chords += Placed(chord, text.length, beat = chords.size)
         from = m.range.last + 1
     }
     text.append(line, from, line.length)
@@ -159,11 +180,11 @@ private fun lyricsLine(line: String): SongLine {
 
 /**
  * A grid's lines, read one after the other: between its bar lines each symbol is a beat, a chord or
- * "." or "/" holding the chord before; "%" plays the last measure again. Text before the first bar
- * line or after the last is a margin note.
+ * "." or "/" holding the chord before; "%" plays the last measure again, "%%" the last two. Text
+ * before the first bar line or after the last is a margin note.
  */
 private class Grid {
-    private var lastMeasure = emptyList<String?>()
+    private val measures = mutableListOf<List<String?>>()
 
     fun line(line: String): SongLine {
         val tokens = line.split(SPACES)
@@ -174,10 +195,11 @@ private class Grid {
             when {
                 '|' in token -> if (measure.isNotEmpty()) {
                     beats += measure
-                    lastMeasure = measure
+                    measures += measure
                     measure = mutableListOf()
                 }
-                token == "%" -> measure += lastMeasure
+                token == "%" -> measure += measures.lastOrNull().orEmpty()
+                token == "%%" -> measure += measures.takeLast(2).flatten()
                 token == "." || token == "/" -> measure += null
                 else -> measure += token
             }
@@ -191,14 +213,14 @@ private val SPACES = Regex("""\s+""")
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are
- * timed, else its share of the line until [endMs]; the line's start when its end is unknown.
+ * timed, else its share of the line until [endMs].
  */
-private fun timeAt(offset: Int, line: SyncedLine, endMs: Long?): Long {
+private fun timeAt(offset: Int, line: SyncedLine, endMs: Long): Long {
     var wordStart = 0
     for (word in line.words) {
         if (offset < wordStart + word.text.length) return word.startMs
         wordStart += word.text.length
     }
-    if (endMs == null || line.text.isEmpty()) return line.startMs
+    if (line.text.isEmpty()) return line.startMs
     return line.startMs + (endMs - line.startMs) * offset / line.text.length
 }

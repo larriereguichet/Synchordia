@@ -5,12 +5,17 @@ import org.junit.Test
 
 // The lyrics here are invented: this repository is public, a real song's words are not ours to publish.
 class TimedChordsTest {
+    private companion object {
+        /** A song end well after its lyrics, for tests that are not about the outro. */
+        const val SONG_END = 60_000L
+    }
+
     @Test
     fun aChordAtTheStartOfALineSoundsWhenTheLineIsSung() {
         val song = "[G]Under a paper moon"
         val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
 
-        assertEquals(listOf(TimedChord("G", atMs = 12_000)), timedChords(song, lyrics))
+        assertEquals(listOf(TimedChord("G", atMs = 12_000)), timedChords(song, lyrics, SONG_END))
     }
 
     @Test
@@ -24,7 +29,7 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("D", atMs = 12_700)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -39,7 +44,7 @@ class TimedChordsTest {
         // [D] sits on the 9th of 18 characters: 8/18 of the 4 s until the next line
         assertEquals(
             listOf(TimedChord("D", atMs = 13_777), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -62,7 +67,7 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -76,7 +81,7 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("E", 14_000), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -91,7 +96,7 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -102,7 +107,7 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", 0), TimedChord("D", 6_000), TimedChord("G", 12_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -141,7 +146,7 @@ class TimedChordsTest {
                 TimedChord("G", 0), TimedChord("D", 4_000), TimedChord("C", 6_000),
                 TimedChord("D", 8_000), TimedChord("C", 10_000), TimedChord("G", 12_000),
             ),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -168,7 +173,7 @@ class TimedChordsTest {
         assertEquals(
             chorus(10_000, 12_080) + TimedChord("G", 14_000) + chorus(18_000, 20_080) +
                 TimedChord("A", 22_000) + chorus(26_000, 28_080),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -184,7 +189,7 @@ class TimedChordsTest {
         // paired, [E] would sit 7 characters into "Oh, oh, oh"; unpaired, it opens the free time
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("E", 14_000), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 
@@ -198,7 +203,153 @@ class TimedChordsTest {
 
         assertEquals(
             listOf(TimedChord("G", atMs = 12_000), TimedChord("A", atMs = 16_000)),
-            timedChords(song, lyrics),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aChordSitsOnTheSameWordWhenTheTwoTextsDiffer() {
+        val song = "Under the big old paper [D]moon\n[A]Over a river"
+        val words = listOf(
+            TimedWord(12_000, "Under "), TimedWord(12_400, "a "),
+            TimedWord(12_700, "paper "), TimedWord(13_300, "moon"),
+        )
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon", words = words),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("D", 13_300), TimedChord("A", 16_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun chordsComeOutInTheOrderTheySound() {
+        val song = "[G]Under a paper [D]moon\n[E]A line the lyrics forgot\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        // [D] at 14/18 of its line, after [E], which takes the line's second half from 14 s
+        assertEquals(
+            listOf(TimedChord("G", 12_000), TimedChord("E", 14_000), TimedChord("D", 15_111), TimedChord("A", 16_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aSongEndingBeforeItsLastLineStartsDoesNotTimeAChordEarlier() {
+        val song = "[G]Under a paper [D]moon"
+        val lyrics = listOf(
+            SyncedLine(startMs = 220_000, text = "Over a river"),
+            SyncedLine(startMs = 225_400, text = "Under a paper moon"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", 225_400), TimedChord("D", 225_400)),
+            timedChords(song, lyrics, songEndMs = 225_000),
+        )
+    }
+
+    @Test
+    fun aCurlyApostropheIsTheSameAsAStraightOne() {
+        val song = "[G]I'm gone\n[A]Over a river"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "I’m gone"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("G", 12_000), TimedChord("A", 16_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun annotationsAndTabOrAbcBlocksAreNotChords() {
+        val song = """
+            {start_of_abc}
+            [CEG]2 [FAc]2
+            {end_of_abc}
+            {start_of_tab}
+            e|---[3]---|
+            {end_of_tab}
+            [*Riff][G]Under a [D]paper moon
+        """.trimIndent()
+        val words = listOf(
+            TimedWord(12_000, "Under "), TimedWord(12_400, "a "),
+            TimedWord(12_700, "paper "), TimedWord(13_300, "moon"),
+        )
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon", words = words))
+
+        assertEquals(
+            listOf(TimedChord("G", 12_000), TimedChord("D", 12_700)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aDoublePercentPlaysTheLastTwoMeasuresAgain() {
+        val song = """
+            {start_of_grid}
+            | G . . . | D . . . | %% |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 16_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 4_000), TimedChord("G", 8_000),
+                TimedChord("D", 12_000), TimedChord("G", 16_000),
+            ),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aChorusLeftOpenEndsWhereTheNextSectionStarts() {
+        val song = """
+            {start_of_chorus}
+            [C]Sing it low
+            {start_of_verse}
+            [G]Under a paper moon
+            {end_of_verse}
+            {chorus}
+        """.trimIndent()
+        val lyrics = listOf(
+            SyncedLine(startMs = 10_000, text = "Sing it low"),
+            SyncedLine(startMs = 14_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 18_000, text = "Sing it low"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("C", 10_000), TimedChord("G", 14_000), TimedChord("C", 18_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aSectionForOneInstrumentIsStillThatSection() {
+        val song = """
+            {start_of_chorus-guitar}
+            [C]Sing it low
+            {end_of_chorus-guitar}
+            [G]Under a paper moon
+            {chorus}
+        """.trimIndent()
+        val lyrics = listOf(
+            SyncedLine(startMs = 10_000, text = "Sing it low"),
+            SyncedLine(startMs = 14_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 18_000, text = "Sing it low"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("C", 10_000), TimedChord("G", 14_000), TimedChord("C", 18_000)),
+            timedChords(song, lyrics, SONG_END),
         )
     }
 }
