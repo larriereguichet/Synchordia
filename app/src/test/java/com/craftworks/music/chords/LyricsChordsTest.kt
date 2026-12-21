@@ -106,6 +106,20 @@ class LyricsChordsTest {
     }
 
     @Test
+    fun theChordsOfALinePartlyWordSyncedAreOnItsText() {
+        // shown line-synced, its text whole: here more than its words, as a Subsonic cue line may be
+        val words = listOf(SyncedWord("under ", 2_000, null), SyncedWord("a ", 3_000, null), SyncedWord("moon", 4_000, null))
+        val lyrics = Lyrics(
+            syncType = SyncType.WORD,
+            source = LyricSource.MEDIA_PROVIDER,
+            lines = listOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric("Oh"), Lyric("so under a moon", words)))),
+            chordPro = "Oh so under a [D]moon",
+        )
+
+        assertEquals(listOf(1 to 11), chordsOf(lyrics, songEndMs = 60_000).map { it.part to it.offset })
+    }
+
+    @Test
     fun unsyncedLyricsTimeNoChord() {
         val lyrics = Lyrics(
             syncType = SyncType.NONE,

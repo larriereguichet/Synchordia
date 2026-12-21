@@ -1,6 +1,5 @@
 package com.craftworks.music.chords
 
-import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
@@ -22,20 +21,27 @@ fun List<SubsonicStructuredLyrics>.toLyricsWithChordSheet(): List<Lyrics> {
 
 /**
  * A chord of the sheet, struck at [atMs]. When it is sung on a synced line, [line] is that line's
- * index, [part] the index of the part of the line it is on, and [offset] how many characters into
- * that part's text it falls.
+ * index, [part] the index of the part of the line it is on, and [offset] where it falls in that
+ * part's text as the line shows it (see [shown]).
  */
 data class LyricChord(val chord: String, val atMs: Long, val line: Int? = null, val part: Int = 0, val offset: Int = 0)
 
 /**
  * The indexes of the parts of a line its chords are sung on: its main ones, or all of them when it
- * has none. Joined by a space, their [shown] texts make the one the sheet's lines are matched against.
+ * has none. Joined by a space, their texts as [shown] make the one the sheet's lines are matched against.
  */
 private fun LyricsLine.sungParts(): List<Int> =
     lines.indices.filter { lines[it].role == LyricsRole.MAIN }.ifEmpty { lines.indices.toList() }
 
-/** A part's text as shown, which a chord's offset is into: its words when it has some, as a TTML part's text lacks its spaces. */
-private fun Lyric.shown(): String = words?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: text
+/** Whether the line is shown word by word, which it is only when each of its parts has words. */
+private fun LyricsLine.wordSynced(): Boolean = lines.none { it.words.isNullOrEmpty() }
+
+/**
+ * The text of the line's [part] as the line shows it, which a chord's offset is into: its words when
+ * the line is shown word by word, which may differ from its text (a TTML part's has no spaces).
+ */
+private fun LyricsLine.shown(part: Int): String =
+    if (wordSynced()) lines[part].words!!.joinToString("") { it.text } else lines[part].text
 
 /** The chords of the lyrics' sheet, placed on their lines; none without a sheet or synced lyrics. */
 fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
@@ -43,17 +49,18 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
     if (sheet == null || lyrics.syncType == SyncType.NONE) return emptyList()
     val sungParts = lyrics.lines.map { it.sungParts() }
     val synced = lyrics.lines.mapIndexed { index, line ->
-        val sung = sungParts[index].map { line.lines[it] }
-        // the joining space given to the last word of each part but the last too, as the offsets
-        // in the text find their words by length
-        val words = sung.flatMapIndexed { i, part ->
-            val partWords = part.words.orEmpty()
+        val sung = sungParts[index]
+        // timed by its words only when it is shown by them, the text being theirs; the joining space
+        // given to the last word of each part but the last too, as the offsets in the text find their
+        // words by length
+        val words = if (!line.wordSynced()) emptyList() else sung.flatMapIndexed { i, part ->
+            val partWords = line.lines[part].words!!
             partWords.mapIndexed { k, word ->
                 val joined = i < sung.lastIndex && k == partWords.lastIndex
                 TimedWord(word.startMs.toLong(), if (joined) word.text + " " else word.text)
             }
         }
-        SyncedLine(line.startMs.toLong(), sung.joinToString(" ") { it.shown() }, words)
+        SyncedLine(line.startMs.toLong(), sung.joinToString(" ") { line.shown(it) }, words)
     }
     return placedChords(sheet, synced, songEndMs).map { placed ->
         val line = placed.line
@@ -62,7 +69,7 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
         // back from the joined text to its parts: each owns its text and the space after it, which
         // the chord is timed with
         val sung = sungParts[line]
-        val starts = sung.runningFold(0) { start, part -> start + lyrics.lines[line].lines[part].shown().length + 1 }
+        val starts = sung.runningFold(0) { start, part -> start + lyrics.lines[line].shown(part).length + 1 }
         val k = sung.indices.firstOrNull { offset < starts[it + 1] } ?: sung.lastIndex
         LyricChord(placed.chord, placed.atMs, line, sung[k], (offset - starts[k]).coerceAtLeast(0))
     }
