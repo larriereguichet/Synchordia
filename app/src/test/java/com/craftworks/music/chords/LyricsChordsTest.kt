@@ -5,6 +5,7 @@ import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.SyncType
+import com.craftworks.music.data.providers.media.subsonic.SubsonicAgent
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCue
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCueLine
 import com.craftworks.music.data.providers.media.subsonic.SubsonicLine
@@ -60,6 +61,31 @@ class LyricsChordsTest {
             listOf(PlacedChord("G", 1_000, line = 0, offset = 0), PlacedChord("D", 2_500, line = 0, offset = 14)),
             chordsOf(lyrics, songEndMs = 60_000),
         )
+    }
+
+    @Test
+    fun aChordOnALineInSeveralPartsSitsOnItsWord() {
+        // a main line with background parts inside it is split into main parts, their spaces dropped
+        val split = SubsonicStructuredLyrics(
+            lang = "xxx",
+            synced = true,
+            agents = listOf(SubsonicAgent(id = "v1", role = "main")),
+            cueLine = listOf(
+                SubsonicCueLine(
+                    start = 1_000, end = 4_000, index = 0, value = "Under (ooh) a (ah) b", agentId = "v1",
+                    cue = listOf(
+                        SubsonicCue(1_000, 1_500, 0, 5), SubsonicCue(1_500, 2_000, 6, 11),
+                        SubsonicCue(2_000, 2_500, 12, 13), SubsonicCue(2_500, 3_000, 14, 18),
+                        SubsonicCue(3_000, 4_000, 19, 19),
+                    ),
+                ),
+            ),
+        )
+        val lyrics = listOf(split, sheet.copy(line = listOf(SubsonicLine(value = "Under a [D]b"))))
+            .toLyricsWithChordSheet().single()
+
+        // on "b", the 9th character of "Under a b", and sung when "b" is
+        assertEquals(listOf(PlacedChord("D", 3_000, line = 0, offset = 8)), chordsOf(lyrics, songEndMs = 60_000))
     }
 
     @Test

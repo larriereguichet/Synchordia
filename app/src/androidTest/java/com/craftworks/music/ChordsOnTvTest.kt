@@ -57,6 +57,9 @@ class ChordsOnTvTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val args = InstrumentationRegistry.getArguments()
 
+    /** Whether the test started a song, which it then pauses: the TV is the household's. */
+    private var played = false
+
     /** What the test clicked, for its failure messages: a TV's log is too short to keep it. */
     private val trace = mutableListOf<String>()
 
@@ -78,6 +81,7 @@ class ChordsOnTvTest {
         // the album, not the search, whose results may hold the song too
         compose.waitUntilDoesNotExist(hasSetTextAction(), TIMEOUT)
         clickNear(hasText(song))
+        played = true
 
         // Read off the screen by UI Automator: while a song plays its lyrics never stop moving, and
         // Compose's queries wait for them to. Compose's waitUntil still drives the test's clock,
@@ -91,7 +95,7 @@ class ChordsOnTvTest {
 
     @After
     fun pause() {
-        device.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
+        if (played) device.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
     }
 
     /**

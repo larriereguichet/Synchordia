@@ -25,11 +25,16 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<PlacedChord> {
     if (sheet == null || lyrics.syncType == SyncType.NONE) return emptyList()
     val synced = lyrics.lines.map { line ->
         val sung = line.lines.filter { it.role == LyricsRole.MAIN }.ifEmpty { line.lines }
-        SyncedLine(
-            startMs = line.startMs.toLong(),
-            text = sung.joinToString(" ") { it.text },
-            words = sung.flatMap { it.words.orEmpty() }.map { TimedWord(it.startMs.toLong(), it.text) },
-        )
+        // the parts joined by a space, given to the last word of each but the last too, as the
+        // offsets in the text find their words by length
+        val words = sung.flatMapIndexed { i, part ->
+            val partWords = part.words.orEmpty()
+            partWords.mapIndexed { k, word ->
+                val joined = i < sung.lastIndex && k == partWords.lastIndex
+                TimedWord(word.startMs.toLong(), if (joined) word.text + " " else word.text)
+            }
+        }
+        SyncedLine(line.startMs.toLong(), sung.joinToString(" ") { it.text }, words)
     }
     return placedChords(sheet, synced, songEndMs)
 }
