@@ -39,8 +39,17 @@ class ChordsOverTest {
 
     @Test
     fun chordsFallingOnOnePieceAreAllOverIt() {
-        // a syllable, which word-synced lyrics do not cut
         assertEquals(listOf("G C", null), chordsOver(listOf("Under ", "a"), listOf(g, on(2, "C"))))
+    }
+
+    @Test
+    fun aSyllablesChordsAreOnItsLettersOrAfterIt() {
+        // word-synced lyrics, whose syllables are not cut: a chord on the space after one, or past
+        // the text's end, after it
+        assertEquals(
+            listOf(SyllableChords("G", "C"), SyllableChords(), SyllableChords(), SyllableChords("D"), SyllableChords(after = "A")),
+            chordsOnSyllables(listOf("Under ", "a ", "pa", "per ", "moon"), listOf(g, on(5, "C"), on(10, "D"), on(18, "A"))),
+        )
     }
 
     @Test
@@ -51,9 +60,4 @@ class ChordsOverTest {
         assertEquals(listOf(null, "D"), chordsOver(pieces.flatten(), listOf(on(4, "D"))))
     }
 
-    @Test
-    fun aChordAfterTheLastSyllableIsOverIt() {
-        // word-synced lyrics, which are not cut
-        assertEquals(listOf("D"), chordsOver(listOf("moon"), listOf(on(4, "D"))))
-    }
 }

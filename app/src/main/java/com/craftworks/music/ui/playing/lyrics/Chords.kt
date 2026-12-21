@@ -49,8 +49,9 @@ fun ChordBar(now: ChordNow, color: Color) {
 }
 
 /**
- * [chord] over the start of [content], a piece of a line; without one, the room it would take, so
- * that the pieces of a line keep their text on one level.
+ * [chord] over the start of [content], a piece of a line, with room after it so that the next chord
+ * never touches it; without one, the height it would take, so that the pieces of a line keep their
+ * text on one level.
  */
 @Composable
 fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit) {
@@ -60,6 +61,7 @@ fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = color.copy(alpha = 0.8f),
+            modifier = if (chord != null) Modifier.padding(end = 12.dp) else Modifier,
         )
         content()
     }

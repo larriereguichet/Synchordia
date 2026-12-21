@@ -123,3 +123,24 @@ fun Lyrics.withChords(durationMs: Long?, onFailure: (Throwable) -> Unit): Lyrics
     val chords = runCatching { chordsOf(this, songEndMs) }.onFailure(onFailure).getOrDefault(emptyList())
     return copy(chords = chords)
 }
+
+/** The chords on a syllable's letters, and those after it, joined. */
+data class SyllableChords(val on: String? = null, val after: String? = null)
+
+/**
+ * The chords of each of the [syllables] a text is made of, which are not cut: on its letters, or after
+ * it when they fall on the spaces after it, or past the text's end for the last one.
+ */
+fun chordsOnSyllables(syllables: List<String>, chords: List<LyricChord>): List<SyllableChords> {
+    val starts = syllables.runningFold(0) { start, syllable -> start + syllable.length }.dropLast(1)
+    val on = List(syllables.size) { mutableListOf<String>() }
+    val after = List(syllables.size) { mutableListOf<String>() }
+    chords.forEach { chord ->
+        val k = starts.indexOfLast { it <= chord.offset }
+        if (k < 0) return@forEach
+        val letters = syllables[k].trimEnd().length
+        (if (chord.offset - starts[k] < letters) on else after)[k] += chord.chord
+    }
+    fun List<String>.joined() = takeIf { it.isNotEmpty() }?.joinToString(" ")
+    return syllables.indices.map { SyllableChords(on[it].joined(), after[it].joined()) }
+}

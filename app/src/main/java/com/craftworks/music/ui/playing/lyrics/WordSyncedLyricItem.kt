@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.craftworks.music.chords.LyricChord
-import com.craftworks.music.chords.chordsOver
+import com.craftworks.music.chords.chordsOnSyllables
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncedWord
@@ -142,7 +142,7 @@ fun WordSyncedLyricItem(
             lyric.lines.forEachIndexed { part, line ->
                 val onPart = remember(chords, part) { chords?.filter { it.part == part }.orEmpty() }
                 val chordOver = remember(line.words, onPart) {
-                    if (onPart.isEmpty()) null else chordsOver(line.words.orEmpty().map { it.text }, onPart)
+                    if (onPart.isEmpty()) null else chordsOnSyllables(line.words.orEmpty().map { it.text }, onPart)
                 }
                 FlowRow (
                     modifier = Modifier.fillMaxWidth(),
@@ -176,8 +176,10 @@ fun WordSyncedLyricItem(
                                         useWordBounce = useWordBounce
                                     )
                                 }
-                                if (chordOver != null) ChordAbove(chordOver[i], color, animatedWord)
-                                else animatedWord()
+                                if (chordOver != null) {
+                                    ChordAbove(chordOver[i].on, color, animatedWord)
+                                    chordOver[i].after?.let { ChordAbove(it, color) {} }
+                                } else animatedWord()
                             }
                         }
                     }
