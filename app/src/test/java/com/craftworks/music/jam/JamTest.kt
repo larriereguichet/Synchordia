@@ -18,21 +18,30 @@ class JamTest {
     }
 
     @Test
-    fun aJamIsSilentWhateverTheSongsReplayGain() {
-        assertEquals(0f, Jam(on = true).volume(replayGain = 0.8f), 0f)
-        assertEquals(0.8f, Jam(on = false).volume(replayGain = 0.8f), 0f)
-    }
-
-    @Test
-    fun outsideAJamTheSongPlaysAtItsOwnSpeed() {
-        assertEquals(1f, Jam(on = false, speed = 0.7f).playbackSpeed, 0f)
-        assertEquals(0.7f, Jam(on = true, speed = 0.7f).playbackSpeed, 0f)
-    }
-
-    @Test
     fun aSongsReplayGainIsAVolumeFromSilenceToFull() {
         assertEquals(1f, replayGainVolume(gainDb = 0f), 0.001f)
         assertEquals(0.1f, replayGainVolume(gainDb = -20f), 0.001f)
         assertEquals(1f, replayGainVolume(gainDb = 6f), 0.001f)
+    }
+
+    @Test
+    fun aJamSilencesEachSongAndSlowsItDown() {
+        assertEquals(JamPlayback(muted = true, speed = 0.7f), Jam(on = true, speed = 0.7f).playback(radio = false, jamChanged = false))
+    }
+
+    @Test
+    fun aLiveRadioIsNeverJammed() {
+        assertEquals(JamPlayback(muted = false, speed = 1f), Jam(on = true, speed = 0.7f).playback(radio = true, jamChanged = false))
+    }
+
+    @Test
+    fun outsideAJamASongIsLeftAtTheSpeedItPlaysAt() {
+        // set elsewhere, by a media controller say
+        assertEquals(JamPlayback(muted = false, speed = null), Jam(on = false, speed = 0.7f).playback(radio = false, jamChanged = false))
+    }
+
+    @Test
+    fun aJamTurnedOffGivesTheSongBackItsOwnSpeed() {
+        assertEquals(JamPlayback(muted = false, speed = 1f), Jam(on = false, speed = 0.7f).playback(radio = false, jamChanged = true))
     }
 }

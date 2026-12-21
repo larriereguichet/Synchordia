@@ -1,5 +1,6 @@
 package com.craftworks.music.jam
 
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.pow
@@ -17,12 +18,19 @@ data class Jam(val on: Boolean = false, val speed: Float = 1f) {
     fun faster(): Jam = copy(speed = step(+1))
 
     private fun step(by: Int) = ((speed * 10).roundToInt() + by).coerceIn(5, 10) / 10f
+}
 
-    /** The player's volume: none in a jam, else the song's own, its [replayGain]. */
-    fun volume(replayGain: Float): Float = if (on) 0f else replayGain
+/** What a jam does to the player: whether it is [muted], and the [speed] to set, null to leave it. */
+data class JamPlayback(val muted: Boolean, val speed: Float?)
 
-    /** The speed the song plays at. */
-    val playbackSpeed: Float get() = if (on) speed else 1f
+/**
+ * What this jam does to the player for the song it plays, or a live [radio], never jammed: the song
+ * muted and slowed down. Its speed is set while a jam is on, and as one starts, changes or ends
+ * ([jamChanged]); otherwise left as it is, set elsewhere maybe.
+ */
+fun Jam.playback(radio: Boolean, jamChanged: Boolean): JamPlayback {
+    val jammed = on && !radio
+    return JamPlayback(muted = jammed, speed = if (on || jamChanged) (if (jammed) speed else 1f) else null)
 }
 
 /** The jam the player is in, set from its controls, which the music service applies. */
@@ -33,12 +41,10 @@ object JamState {
 /** A song's ReplayGain, [gainDb], as the player's volume, at most full. */
 fun replayGainVolume(gainDb: Float): Float = 10f.pow(gainDb / 20f).coerceIn(0f, 1f)
 
-/** The player's volume in [jam] for the song it plays, over its ReplayGain. */
-fun Player.jamVolume(jam: Jam): Float =
-    jam.volume(replayGainVolume(currentMediaItem?.mediaMetadata?.extras?.getFloat("replayGain") ?: 0f))
-
-/** The [jam], as it is set, on this player: its volume and its speed. */
-fun Player.applyJam(jam: Jam) {
-    volume = jamVolume(jam)
-    setPlaybackSpeed(jam.playbackSpeed)
+/** The [jam] on this player, for the song it plays: its volume, else the song's ReplayGain, and its speed. */
+fun Player.applyJam(jam: Jam, jamChanged: Boolean) {
+    val metadata = currentMediaItem?.mediaMetadata
+    val playback = jam.playback(metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION, jamChanged)
+    volume = if (playback.muted) 0f else replayGainVolume(metadata?.extras?.getFloat("replayGain") ?: 0f)
+    playback.speed?.let { setPlaybackSpeed(it) }
 }

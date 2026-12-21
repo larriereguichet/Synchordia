@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,8 +101,12 @@ fun TvNowPlaying(
 ){
     var controlsVisible by remember { mutableStateOf(false) }
     val lyrics by LyricsState.lyrics.collectAsStateWithLifecycle()
-    // a jam ends with the screen it is played from, the only one with its controls
-    DisposableEffect(Unit) { onDispose { JamState.jam.value = JamState.jam.value.copy(on = false) } }
+    // a jam ends as one leaves the screen it is played from, the only one with its controls, not as
+    // the activity is only made again
+    val activity = LocalActivity.current
+    DisposableEffect(Unit) {
+        onDispose { if (activity?.isChangingConfigurations != true) JamState.jam.value = JamState.jam.value.copy(on = false) }
+    }
 
     // Auto-hide after 5 seconds of visibility
     val interactionFlow = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
