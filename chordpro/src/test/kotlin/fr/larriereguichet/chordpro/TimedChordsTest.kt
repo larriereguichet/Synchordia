@@ -268,6 +268,58 @@ class TimedChordsTest {
     }
 
     @Test
+    fun aRepeatWithThreeEndingsIsPlayedThreeTimes() {
+        val song = """
+            {start_of_grid}
+            |: G . |1 A . :|2 C . :|3 E . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        // G A, G C, G E, a second a beat
+        assertEquals(
+            listOf("G", "A", "G", "C", "G", "E").mapIndexed { i, c -> TimedChord(c, i * 2_000L) } +
+                TimedChord("G", 12_000),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aDoubleBarLineEndsTheLastEnding() {
+        // C, past the ending, is part of what the second repeat plays again
+        val song = """
+            {start_of_grid}
+            |: G . |1 A . :|2 E . || C . :|
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf("G", "A", "G", "E", "C", "C").mapIndexed { i, c -> TimedChord(c, i * 2_000L) } +
+                TimedChord("G", 12_000),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
+    fun aRepeatCountPlaysItThatManyTimes() {
+        val song = """
+            {start_of_grid}
+            |: G . :|x3 D . |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 8_000, text = "Under a paper moon"))
+
+        assertEquals(
+            listOf("G", "G", "G", "D").mapIndexed { i, c -> TimedChord(c, i * 2_000L) } + TimedChord("G", 8_000),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
     fun anEndingCanBeMarkedAsItIsInChordProsSpecification() {
         // "|2>", the ending's number then ">"
         val song = """

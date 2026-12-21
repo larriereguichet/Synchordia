@@ -254,7 +254,8 @@ private fun lyricsLine(line: String): SongLine {
  * plays the last measure again, "%%" the last two. Text before the first bar line or after the last
  * is a margin note. A repeat's end, ":|", plays again what came since its start, "|:", or else since
  * the last repeat or the grid's start, its endings left out: the first, "|1", played the first time
- * through, the next, "|2", after the repeat.
+ * through, the next, "|2", after the repeat, and so on; the last one lasts until a double or final
+ * bar line, "||" or "|.". A count after the repeat's end, ":| x3", plays it that many times.
  */
 private class Grid {
     /** Each measure played, as its beats: each beat's share of chords, a null one holding the chord before. */
@@ -263,11 +264,14 @@ private class Grid {
     private val repeated = mutableListOf<List<List<String?>>>()
     /** Whether the measures read are an ending, which a repeat does not play again. */
     private var inEnding = false
+    /** What the last repeat's end played again, for a count after it. */
+    private var lastRepeated = emptyList<List<List<String?>>>()
 
     fun line(line: String): SongLine {
         val tokens = BAR.replace(line) { " ${it.value} " }.trim().split(SPACES)
         val first = tokens.indexOfFirst { BAR.matches(it) }
-        val last = tokens.indexOfLast { BAR.matches(it) }
+        // a repeat count after the last bar line is no margin note
+        val last = tokens.indexOfLast { BAR.matches(it) }.let { if (tokens.getOrNull(it + 1)?.matches(REPEAT_COUNT) == true) it + 1 else it }
         val beats = mutableListOf<List<String?>>()
         var measure = mutableListOf<List<String?>>()
         fun play(played: List<List<String?>>, again: Boolean = false) {
@@ -279,16 +283,26 @@ private class Grid {
             if (measure.isNotEmpty()) play(measure)
             measure = mutableListOf()
         }
+        var previous = ""
         for (token in tokens.subList(first.coerceAtLeast(0), last + 1)) {
             when {
                 BAR.matches(token) -> {
                     close()
-                    if (token.startsWith(":")) repeated.forEach { play(it, again = true) }
-                    if (':' in token) {
-                        repeated.clear()
-                        inEnding = false
+                    if (token.startsWith(":")) {
+                        lastRepeated = repeated.toList()
+                        lastRepeated.forEach { play(it, again = true) }
                     }
-                    if (token.any { it.isDigit() }) inEnding = true
+                    when {
+                        // an ending, after which the repeated measures are played again for the next
+                        token.any { it.isDigit() } -> inEnding = true
+                        ':' in token || inEnding && (token == "||" || token == "|.") -> {
+                            repeated.clear()
+                            inEnding = false
+                        }
+                    }
+                }
+                REPEAT_COUNT.matches(token) -> if (BAR.matches(previous) && previous.startsWith(":")) {
+                    repeat(token.drop(1).toInt() - 2) { lastRepeated.forEach { play(it, again = true) } }
                 }
                 token == "%" -> measure += measures.lastOrNull().orEmpty()
                 token == "%%" -> {
@@ -298,6 +312,7 @@ private class Grid {
                 }
                 else -> measure += token.split('~').map { it.takeUnless { it.isEmpty() || it == "." || it == "/" } }
             }
+            previous = token
         }
         val chords = beats.flatMapIndexed { beat, cell ->
             cell.mapIndexedNotNull { k, chord -> chord?.let { Placed(it, at = 0, beat + k.toDouble() / cell.size) } }
@@ -307,6 +322,9 @@ private class Grid {
 }
 
 private val SPACES = Regex("""\s+""")
+
+/** How many times a repeat is played, written after its end: "x3". */
+private val REPEAT_COUNT = Regex("""[xX]\d+""")
 
 /** A bar line of any kind, its repeat marks or ending's number included: "|", "||", "|:", ":|", "|.", "|2", "|2>". */
 private val BAR = Regex(""":?\|\|?[.:]?(?:\d+>?)?""")
