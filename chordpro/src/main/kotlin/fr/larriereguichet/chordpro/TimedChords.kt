@@ -16,8 +16,9 @@ private val CHORD = Regex("""\[([^\]]+)]""")
  * time between the synced lines around it, as an intro or a solo is played; over the second half of
  * the line before when no time is left between them.
  */
-fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> {
+fun timedChords(chordPro: String, lyrics: List<SyncedLine>, songEndMs: Long? = null): List<TimedChord> {
     val song = sungLines(chordPro)
+    val lastEndMs = lastLineEnd(lyrics, songEndMs)
     val timed = mutableListOf<TimedChord>()
     val unsung = mutableListOf<String>()
     var lastStartMs = 0L
@@ -31,12 +32,19 @@ fun timedChords(chordPro: String, lyrics: List<SyncedLine>): List<TimedChord> {
         val fromMs = if (freeFromMs < startMs) freeFromMs else (lastStartMs + startMs) / 2
         timed += spread(unsung, fromMs, startMs)
         unsung.clear()
-        val endMs = lyrics.getOrNull(j + 1)?.startMs
+        val endMs = lyrics.getOrNull(j + 1)?.startMs ?: lastEndMs
         timed += chordsOf(line).map { (chord, at) -> TimedChord(chord, timeAt(at, lyrics[j], endMs)) }
         lastStartMs = startMs
         freeFromMs = endMs ?: startMs
     }
-    return timed + spread(unsung, freeFromMs, freeFromMs)
+    return timed + spread(unsung, freeFromMs, maxOf(freeFromMs, songEndMs ?: freeFromMs))
+}
+
+/** When the last synced line ends: as long after it starts as the line before lasted, within the song. */
+private fun lastLineEnd(lyrics: List<SyncedLine>, songEndMs: Long?): Long? {
+    val lastMs = lyrics.lastOrNull()?.startMs ?: return null
+    val asLongMs = lyrics.getOrNull(lyrics.size - 2)?.let { 2 * lastMs - it.startMs }
+    return listOfNotNull(asLongMs, songEndMs).minOrNull()
 }
 
 /** Chords evenly spread from [fromMs] until [toMs]. */
@@ -125,8 +133,7 @@ private fun chordsOf(line: String): List<Pair<String, Int>> {
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are
- * timed, else its share of the line until [endMs] (the next line's start); the line's start when
- * the line has no end, the last of the song.
+ * timed, else its share of the line until [endMs]; the line's start when its end is unknown.
  */
 private fun timeAt(offset: Int, line: SyncedLine, endMs: Long?): Long {
     var wordStart = 0

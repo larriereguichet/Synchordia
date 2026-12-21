@@ -107,6 +107,24 @@ class TimedChordsTest {
     }
 
     @Test
+    fun theLastLineLastsAsLongAsTheOneBeforeAndTheOutroUntilTheSongEnds() {
+        val song = "[G]Under a paper moon\n[A]Over a [D]river\n[C] [G]"
+        val lyrics = listOf(
+            SyncedLine(startMs = 12_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 16_000, text = "Over a river"),
+        )
+
+        // the last line ends at 20 s; [D] sits on the 8th of its 12 characters
+        assertEquals(
+            listOf(
+                TimedChord("G", 12_000), TimedChord("A", 16_000), TimedChord("D", 18_333),
+                TimedChord("C", 20_000), TimedChord("G", 25_000),
+            ),
+            timedChords(song, lyrics, songEndMs = 30_000),
+        )
+    }
+
+    @Test
     fun aChorusIsSungAgainWhereverTheSongCallsIt() {
         val song = """
             {start_of_chorus}
@@ -128,7 +146,7 @@ class TimedChordsTest {
         val chorus = { at: Long, f: Long -> listOf(TimedChord("C", at), TimedChord("F", f)) }
         assertEquals(
             chorus(10_000, 12_080) + TimedChord("G", 14_000) + chorus(18_000, 20_080) +
-                TimedChord("A", 22_000) + chorus(26_000, 26_000),
+                TimedChord("A", 22_000) + chorus(26_000, 28_080),
             timedChords(song, lyrics),
         )
     }
