@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.res.stringResource
 import com.craftworks.music.R
+import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.utils.getTimeStamps
 import com.craftworks.music.utils.mmssToMilliseconds
 import com.craftworks.music.utils.separateBackgroundLyrics
@@ -58,6 +59,8 @@ data class Lyrics(
     val agents: List<LyricsAgent> = emptyList(),
     /** The song's ChordPro sheet, when the server has one beside it, to time its chords on these lyrics. */
     val chordPro: String? = null,
+    /** Its sheet's chords, timed on these lyrics. */
+    val chords: List<LyricChord> = emptyList(),
 )
 @Stable
 data class LyricsLine(

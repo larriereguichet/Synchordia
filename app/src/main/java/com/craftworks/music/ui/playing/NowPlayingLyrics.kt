@@ -1,6 +1,5 @@
 package com.craftworks.music.ui.playing
 
-import android.util.Log
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -34,11 +33,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +48,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.craftworks.music.R
@@ -63,7 +59,6 @@ import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.chords.chordAt
-import com.craftworks.music.chords.chordsOf
 import com.craftworks.music.ui.playing.lyrics.ChordBar
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
@@ -141,16 +136,7 @@ fun LyricsView(
         }
     }
 
-    // the song's length, kept by the player's listener below; unknown until the player has loaded
-    // the track, and then the last line and some time after it stand for it
-    var durationMs by remember(mediaController) { mutableLongStateOf(mediaController?.duration ?: C.TIME_UNSET) }
-    val songEndMs = durationMs.takeIf { it > 0 } ?: ((lyrics.lines.lastOrNull()?.startMs ?: 0) + 10_000L)
-    val chords = remember(lyrics, songEndMs) {
-        // the chords are an extra: a fault in them leaves the lyrics and the playback be
-        runCatching { chordsOf(lyrics, songEndMs) }
-            .onFailure { Log.w("LyricsView", "Chords not shown", it) }
-            .getOrDefault(emptyList())
-    }
+    val chords = lyrics.chords
     val chordsByLine = remember(chords) { chords.filter { it.line != null }.groupBy { it.line!! } }
     // a state of its own, so that the chord bar recomposes only when the chord changes
     val chordNow by remember(chords) { derivedStateOf { chordAt(chords, currentPositionLyrics.toLong()) } }
@@ -172,11 +158,10 @@ fun LyricsView(
             .sorted()
             .toList()
     }
-    // the position also follows the chords, which the scroll does not need; read anew by the
-    // tracking loops, as the chords change once the player knows the song's length
-    val positionTimestamps by rememberUpdatedState(
-        remember(lineTimestamps, chords) { (lineTimestamps + chords.map { it.atMs.toInt() }).distinct().sorted() }
-    )
+    // the position also follows the chords, which the scroll does not need
+    val positionTimestamps = remember(lineTimestamps, chords) {
+        (lineTimestamps + chords.map { it.atMs.toInt() }).distinct().sorted()
+    }
 
     // Update current position only each lyrics change.
     LaunchedEffect(mediaController, lyrics) {
@@ -210,12 +195,7 @@ fun LyricsView(
             }
         }
 
-        durationMs = mediaController.duration
         val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                durationMs = mediaController.duration
-            }
-
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
                 if (isPlaying) {

@@ -120,6 +120,22 @@ class LyricsChordsTest {
     }
 
     @Test
+    fun theLastLinesChordsAreTimedUntilTheSongEnds() {
+        val lyrics = listOf(synced.copy(line = synced.line.take(1), cueLine = null), sheet).toLyricsWithChordSheet().single()
+
+        // D 14 characters into the 18 of the line, sung from 1 s until the song's end
+        assertEquals(46_888L, lyrics.withChords(durationMs = 60_000).chords.last().atMs)
+    }
+
+    @Test
+    fun withoutTheSongsLengthItEndsSomeTimeAfterItsLastLine() {
+        val lyrics = listOf(synced.copy(line = synced.line.take(1), cueLine = null), sheet).toLyricsWithChordSheet().single()
+
+        // 10 s after the line
+        assertEquals(8_777L, lyrics.withChords(durationMs = null).chords.last().atMs)
+    }
+
+    @Test
     fun unsyncedLyricsTimeNoChord() {
         val lyrics = Lyrics(
             syncType = SyncType.NONE,

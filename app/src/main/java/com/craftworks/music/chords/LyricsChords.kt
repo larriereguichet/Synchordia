@@ -1,5 +1,6 @@
 package com.craftworks.music.chords
 
+import android.util.Log
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
@@ -111,4 +112,17 @@ fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> {
         if (piece >= 0) over[piece] += chord.chord
     }
     return over.map { it.takeIf { it.isNotEmpty() }?.joinToString(" ") }
+}
+
+/**
+ * These lyrics with their sheet's chords, timed until the song ends: after [durationMs], or when it is
+ * not known some time after the last line. None when timing them fails: they are an extra, and the
+ * lyrics and the playback go on without them.
+ */
+fun Lyrics.withChords(durationMs: Long?): Lyrics {
+    val songEndMs = durationMs?.takeIf { it > 0 } ?: ((lines.lastOrNull()?.startMs ?: 0) + 10_000L)
+    val chords = runCatching { chordsOf(this, songEndMs) }
+        .onFailure { Log.w("LyricsChords", "Chords not timed", it) }
+        .getOrDefault(emptyList())
+    return copy(chords = chords)
 }

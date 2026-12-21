@@ -2,6 +2,7 @@ package com.craftworks.music.data.repository
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.media3.common.MediaMetadata
+import com.craftworks.music.chords.withChords
 import com.craftworks.music.data.model.LyricSource
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.SyncType
@@ -70,6 +71,7 @@ class LyricsRepository @Inject constructor(
                         ?: results.firstOrNull { it.lines.isNotEmpty() }
                     // the server's chord sheet goes with whichever lyrics win: its lines are matched by their words
                     LyricsState.lyrics.value = best?.copy(chordPro = results.firstNotNullOfOrNull { it.chordPro })
+                        ?.withChords(metadata?.durationMs)
 
                     LyricsState.loading.value = false
                 }
