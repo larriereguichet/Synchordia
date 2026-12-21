@@ -3,6 +3,7 @@
 package com.craftworks.music.ui.playing.tv
 
 import android.view.KeyEvent
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -36,8 +37,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,11 +104,20 @@ fun TvNowPlaying(
 ){
     var controlsVisible by remember { mutableStateOf(false) }
     val lyrics by LyricsState.lyrics.collectAsStateWithLifecycle()
-    // a jam ends as one leaves the screen it is played from, the only one with its controls, not as
-    // the activity is only made again
+    // a jam ends as one leaves the screen it is played from, the only one with its controls, or the
+    // app, by Home or standby; not as the activity is only made again
     val activity = LocalActivity.current
-    DisposableEffect(Unit) {
-        onDispose { if (activity?.isChangingConfigurations != true) JamState.jam.value = JamState.jam.value.copy(on = false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        fun end() {
+            if (activity?.isChangingConfigurations != true) JamState.jam.value = JamState.jam.value.copy(on = false)
+        }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) end() }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            end()
+        }
     }
 
     // Auto-hide after 5 seconds of visibility

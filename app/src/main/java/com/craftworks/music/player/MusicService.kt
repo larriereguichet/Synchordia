@@ -366,7 +366,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Apply ReplayGain, or a jam
                 player.applyJam(JamState.jam.value, jamChanged = false)
-                Log.d("REPLAY GAIN", "Setting ReplayGain to ${player.volume}")
+                Log.d("REPLAY GAIN", "Setting the volume to ${player.volume}, a jam's silence or the ReplayGain")
 
                 playerScrobbled = false
 
