@@ -125,6 +125,27 @@ class TimedChordsTest {
     }
 
     @Test
+    fun aGridSpreadsItsChordsByTheirBeats() {
+        val song = """
+            {start_of_grid}
+            | G . . . | D . C . |
+            | % |
+            {end_of_grid}
+            [G]Under a paper moon
+        """.trimIndent()
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))
+
+        // 12 beats before the first line, one a second; % plays "D . C ." again
+        assertEquals(
+            listOf(
+                TimedChord("G", 0), TimedChord("D", 4_000), TimedChord("C", 6_000),
+                TimedChord("D", 8_000), TimedChord("C", 10_000), TimedChord("G", 12_000),
+            ),
+            timedChords(song, lyrics),
+        )
+    }
+
+    @Test
     fun aChorusIsSungAgainWhereverTheSongCallsIt() {
         val song = """
             {start_of_chorus}
