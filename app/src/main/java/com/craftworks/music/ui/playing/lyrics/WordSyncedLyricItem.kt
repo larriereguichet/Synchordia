@@ -141,7 +141,7 @@ fun WordSyncedLyricItem(
         ) {
             lyric.lines.forEachIndexed { part, line ->
                 val onPart = remember(chords, part) { chords?.filter { it.part == part }.orEmpty() }
-                val chordOver = remember(line.words, onPart) {
+                val syllableChords = remember(line.words, onPart) {
                     if (onPart.isEmpty()) null else chordsOnSyllables(line.words.orEmpty().map { it.text }, onPart)
                 }
                 FlowRow (
@@ -176,9 +176,9 @@ fun WordSyncedLyricItem(
                                         useWordBounce = useWordBounce
                                     )
                                 }
-                                if (chordOver != null) {
-                                    ChordAbove(chordOver[i].on, color, animatedWord)
-                                    chordOver[i].after?.let { ChordAbove(it, color) {} }
+                                if (syllableChords != null) {
+                                    ChordAbove(syllableChords[i].on, color, animatedWord)
+                                    syllableChords[i].after?.let { ChordAbove(it, color) }
                                 } else animatedWord()
                             }
                         }

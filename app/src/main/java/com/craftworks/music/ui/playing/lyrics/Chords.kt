@@ -54,7 +54,7 @@ fun ChordBar(now: ChordNow, color: Color) {
  * text on one level.
  */
 @Composable
-fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit) {
+fun ChordAbove(chord: String?, color: Color, content: @Composable () -> Unit = {}) {
     Column {
         Text(
             text = chord.orEmpty(),

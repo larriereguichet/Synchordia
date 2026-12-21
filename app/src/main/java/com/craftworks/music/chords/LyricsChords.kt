@@ -103,15 +103,8 @@ fun piecesOf(text: String, chords: List<LyricChord>): List<List<String>> {
  * The chord over each of the [pieces] a text is made of, or null: those falling on it, joined,
  * a chord after the text's end being over its last piece.
  */
-fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> {
-    val starts = pieces.runningFold(0) { start, piece -> start + piece.length }.dropLast(1)
-    val over = List(pieces.size) { mutableListOf<String>() }
-    chords.forEach { chord ->
-        val piece = starts.indexOfLast { it <= chord.offset }
-        if (piece >= 0) over[piece] += chord.chord
-    }
-    return over.map { it.takeIf { it.isNotEmpty() }?.joinToString(" ") }
-}
+fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> =
+    chordsOnSyllables(pieces, chords).map { listOfNotNull(it.on, it.after).joinToString(" ").ifEmpty { null } }
 
 /**
  * These lyrics with their sheet's chords, timed until the song ends: after [durationMs], or when it is
