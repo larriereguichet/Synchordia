@@ -36,22 +36,21 @@ func TestLyricsWithChords(t *testing.T) {
 			want: []lyrics.LyricsText{{Text: lrc}, chords},
 		},
 		{
-			name:      "a sheet without lyrics beside it comes alone",
-			fsys:      fstest.MapFS{"2/Album/Song.mp3.cho": file("not this one"), "2/Album/Song.cho": file(sheet)},
-			libraryID: 2, path: "Album/Song.mp3",
-			want: []lyrics.LyricsText{chords},
+			name:      "a sheet without synced lyrics beside it is left out, so Navidrome serves the track's own",
+			fsys:      fstest.MapFS{"1/Song.txt": file("Under a paper moon"), "1/Song.cho": file(sheet)},
+			libraryID: 1, path: "Song.flac",
 		},
 		{
-			name:      "synced lyrics come before plain ones",
-			fsys:      fstest.MapFS{"1/Song.txt": file("Under a paper moon"), "1/Song.lrc": file(lrc), "1/Song.cho": file(sheet)},
-			libraryID: 1, path: "Song.flac",
-			want: []lyrics.LyricsText{{Text: lrc}, chords},
+			name:      "only the track's own sheet counts",
+			fsys:      fstest.MapFS{"2/Album/Song.mp3.cho": file("not this one"), "2/Album/Song.cho": file(sheet), "2/Album/Song.ttml": file("<tt/>")},
+			libraryID: 2, path: "Album/Song.mp3",
+			want: []lyrics.LyricsText{{Text: "<tt/>"}, chords},
 		},
 		{
 			name:      "only the file name loses its extension",
-			fsys:      fstest.MapFS{"1/Album 1.5/Song.cho": file(sheet)},
+			fsys:      fstest.MapFS{"1/Album 1.5/Song.cho": file(sheet), "1/Album 1.5/Song.lrc": file(lrc)},
 			libraryID: 1, path: "Album 1.5/Song.flac",
-			want: []lyrics.LyricsText{chords},
+			want: []lyrics.LyricsText{{Text: lrc}, chords},
 		},
 		{
 			name: "without access to the library nothing is read",
@@ -59,7 +58,7 @@ func TestLyricsWithChords(t *testing.T) {
 		},
 		{
 			name:      "a sheet larger than Navidrome's cap on lyrics files is not read",
-			fsys:      fstest.MapFS{"1/Song.cho": file(strings.Repeat("x", maxFileSize+1))},
+			fsys:      fstest.MapFS{"1/Song.cho": file(strings.Repeat("x", maxFileSize+1)), "1/Song.lrc": file(lrc)},
 			libraryID: 1, path: "Song.flac",
 		},
 	}

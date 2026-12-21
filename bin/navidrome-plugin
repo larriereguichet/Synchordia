@@ -17,5 +17,9 @@ run golang:1.25 go test ./...
 mkdir -p "$here/navidrome-plugin/build"
 run tinygo/tinygo:0.39.0 tinygo build -o build/plugin.wasm -target wasip1 -buildmode=c-shared .
 cd "$here/navidrome-plugin"
-python3 -c 'import zipfile; z = zipfile.ZipFile("build/chordpro.ndp", "w", zipfile.ZIP_DEFLATED); z.write("manifest.json"); z.write("build/plugin.wasm", "plugin.wasm")'
+python3 -c '
+import zipfile
+with zipfile.ZipFile("build/chordpro.ndp", "w", zipfile.ZIP_DEFLATED) as z:
+    z.write("manifest.json")
+    z.write("build/plugin.wasm", "plugin.wasm")'
 echo "built $PWD/build/chordpro.ndp"

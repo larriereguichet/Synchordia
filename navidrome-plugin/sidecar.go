@@ -13,17 +13,17 @@ import (
 // ChordProLang marks the entry that carries the chord sheet, apart from the lyrics.
 const ChordProLang = "chordpro"
 
-// lyricsSuffixes are the lyrics files looked for beside a track, the synced ones first; Navidrome
-// recognises each format from its content.
-var lyricsSuffixes = []string{".lrc", ".ttml", ".srt", ".yaml", ".yml", ".txt"}
+// syncedSuffixes are the synced lyrics files looked for beside a track, named in lowercase as the
+// .cho is; Navidrome recognises each format from its content.
+var syncedSuffixes = []string{".lrc", ".ttml", ".srt", ".yaml", ".yml"}
 
 // maxFileSize is Navidrome's own cap on a lyrics file.
 const maxFileSize = 1 << 20
 
-// lyricsWithChords returns, for the track at trackPath in library libraryID of fsys, its lyrics from
-// the first file beside it and its ChordPro sheet from its .cho; nothing when it has no sheet, so
-// that Navidrome falls back on its own lyrics sources, of which it keeps only the first that answers.
-// A track with a sheet but no lyrics file therefore loses the lyrics embedded in it.
+// lyricsWithChords returns, for the track at trackPath in library libraryID of fsys, its synced lyrics
+// from the first file beside it, then its ChordPro sheet from its .cho. It returns nothing when either
+// is missing, no chord being timed without synced lyrics: Navidrome, which keeps only the first of
+// its lyrics sources that answers, then falls back on its own, the lyrics in the track included.
 func lyricsWithChords(fsys fs.FS, libraryID int32, trackPath string) []lyrics.LyricsText {
 	if libraryID == 0 || trackPath == "" {
 		return nil // no access to the library
@@ -33,13 +33,12 @@ func lyricsWithChords(fsys fs.FS, libraryID int32, trackPath string) []lyrics.Ly
 	if !ok {
 		return nil
 	}
-	chords := lyrics.LyricsText{Lang: ChordProLang, Text: sheet}
-	for _, suffix := range lyricsSuffixes {
+	for _, suffix := range syncedSuffixes {
 		if text, ok := readSmall(fsys, base+suffix); ok {
-			return []lyrics.LyricsText{{Text: text}, chords}
+			return []lyrics.LyricsText{{Text: text}, {Lang: ChordProLang, Text: sheet}}
 		}
 	}
-	return []lyrics.LyricsText{chords}
+	return nil
 }
 
 // readSmall reads a file no larger than maxFileSize.
