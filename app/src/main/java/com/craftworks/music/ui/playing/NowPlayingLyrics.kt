@@ -63,10 +63,9 @@ import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
 import com.craftworks.music.chords.chordAt
-import com.craftworks.music.chords.chordNamesByLine
+import com.craftworks.music.chords.chordsOverLines
 import com.craftworks.music.chords.chordsOf
 import com.craftworks.music.ui.playing.lyrics.ChordBar
-import com.craftworks.music.ui.playing.lyrics.LineChords
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
 import com.gigamole.composefadingedges.FadingEdgesGravity
@@ -153,7 +152,7 @@ fun LyricsView(
             .onFailure { Log.w("LyricsView", "Chords not shown", it) }
             .getOrDefault(emptyList())
     }
-    val chordNames = remember(chords) { chordNamesByLine(chords) }
+    val chordsOver = remember(lyrics, chords) { chordsOverLines(lyrics.lines, chords) }
     // a state of its own, so that the chord bar recomposes only when the chord changes
     val chordNow by remember(chords) { derivedStateOf { chordAt(chords, currentPositionLyrics.toLong()) } }
 
@@ -447,45 +446,44 @@ fun LyricsView(
                             ) { index, lyric ->
                                 val alignment = agentAlignment[lyric.agentId] ?: lyricsAlignment
 
-                                Column {
-                                    chordNames[index]?.let { LineChords(it, color, alignment) }
-                                    if (!lyric.lines.any { it.words.isNullOrEmpty() }) {
-                                        WordSyncedLyricItem(
-                                            lyric = lyric,
-                                            index = index,
-                                            currentLyricIndex = currentLyricIndex.intValue,
-                                            currentPosition = currentPositionLyrics,
-                                            useBlur = useBlur,
-                                            useWordBounce = lyricsWordBounce,
-                                            visibleItemsInfo = visibleItemsInfo,
-                                            color = color,
-                                            lyricsAnimationSpeed = lyricsAnimationSpeed,
-                                            lyricsAlignment = alignment,
-                                            onClick = {
-                                                mediaController?.seekTo(lyric.startMs.toLong())
-                                                currentPositionLyrics = lyric.startMs
-                                                currentPositionScroll = lyric.startMs
-                                                userScrolled = false
-                                            }
-                                        )
-                                    } else {
-                                        SyncedLyricItem(
-                                            lyric = lyric,
-                                            index = index,
-                                            currentLyricIndex = currentLyricIndex.intValue,
-                                            useBlur = useBlur,
-                                            visibleItemsInfo = visibleItemsInfo,
-                                            color = color,
-                                            lyricsAnimationSpeed = lyricsAnimationSpeed,
-                                            lyricsAlignment = alignment,
-                                            onClick = {
-                                                mediaController?.seekTo(lyric.startMs.toLong())
-                                                currentPositionLyrics = lyric.startMs
-                                                currentPositionScroll = lyric.startMs
-                                                userScrolled = false
-                                            }
-                                        )
-                                    }
+                                if (!lyric.lines.any { it.words.isNullOrEmpty() }) {
+                                    WordSyncedLyricItem(
+                                        lyric = lyric,
+                                        index = index,
+                                        currentLyricIndex = currentLyricIndex.intValue,
+                                        currentPosition = currentPositionLyrics,
+                                        useBlur = useBlur,
+                                        useWordBounce = lyricsWordBounce,
+                                        visibleItemsInfo = visibleItemsInfo,
+                                        color = color,
+                                        lyricsAnimationSpeed = lyricsAnimationSpeed,
+                                        lyricsAlignment = alignment,
+                                        chords = chordsOver[index],
+                                        onClick = {
+                                            mediaController?.seekTo(lyric.startMs.toLong())
+                                            currentPositionLyrics = lyric.startMs
+                                            currentPositionScroll = lyric.startMs
+                                            userScrolled = false
+                                        }
+                                    )
+                                } else {
+                                    SyncedLyricItem(
+                                        lyric = lyric,
+                                        index = index,
+                                        currentLyricIndex = currentLyricIndex.intValue,
+                                        useBlur = useBlur,
+                                        visibleItemsInfo = visibleItemsInfo,
+                                        color = color,
+                                        lyricsAnimationSpeed = lyricsAnimationSpeed,
+                                        lyricsAlignment = alignment,
+                                        chords = chordsOver[index],
+                                        onClick = {
+                                            mediaController?.seekTo(lyric.startMs.toLong())
+                                            currentPositionLyrics = lyric.startMs
+                                            currentPositionScroll = lyric.startMs
+                                            userScrolled = false
+                                        }
+                                    )
                                 }
                             }
                             item {

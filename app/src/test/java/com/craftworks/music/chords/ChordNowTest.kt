@@ -27,9 +27,4 @@ class ChordNowTest {
 
         assertEquals(ChordNow(current = null, next = "G"), chordAt(late, positionMs = 3_000))
     }
-
-    @Test
-    fun eachLineShowsItsOwnChordsInOrder() {
-        assertEquals(mapOf(0 to listOf("G", "D")), chordNamesByLine(chords))
-    }
 }

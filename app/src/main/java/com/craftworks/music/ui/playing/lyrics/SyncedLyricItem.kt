@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.craftworks.music.chords.ChordOver
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.ui.playing.NowPlayingAlignment
@@ -44,6 +45,8 @@ fun SyncedLyricItem(
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
+    /** The chords over each part of the line, by its index, when the song has a chord sheet. */
+    chords: List<List<ChordOver>>? = null,
     onClick: () -> Unit = {},
 ) {
     val lyricAlpha: Float by animateFloatAsState(
@@ -113,15 +116,20 @@ fun SyncedLyricItem(
                 },
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            lyric.lines.forEach{ line ->
+            lyric.lines.forEachIndexed { part, line ->
                 val isMain = line.role == LyricsRole.MAIN
+                val style = if (isMain || !lyric.lines.any { it.role == LyricsRole.MAIN }) MaterialTheme.typography.headlineMediumEmphasized
+                    else MaterialTheme.typography.titleLargeEmphasized
+                val textColor = color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f)
+                val onPart = chords?.getOrNull(part).orEmpty()
 
-                Text(
+                if (onPart.isNotEmpty()) {
+                    ChordedText(line.text, onPart, style, textColor, color, lyricsAlignment)
+                } else Text(
                     text = line.text,
-                    style = if (isMain || !lyric.lines.any { it.role == LyricsRole.MAIN }) MaterialTheme.typography.headlineMediumEmphasized
-                    else MaterialTheme.typography.titleLargeEmphasized,
+                    style = style,
                     fontWeight = FontWeight.SemiBold,
-                    color = color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f),
+                    color = textColor,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = when (lyricsAlignment) {
                         NowPlayingAlignment.LEFT -> TextAlign.Start

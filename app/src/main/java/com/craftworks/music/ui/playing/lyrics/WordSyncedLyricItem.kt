@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.craftworks.music.chords.ChordOver
+import com.craftworks.music.chords.chordsOver
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncedWord
@@ -62,6 +64,8 @@ fun WordSyncedLyricItem(
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
+    /** The chords over each part of the line, by its index, when the song has a chord sheet. */
+    chords: List<List<ChordOver>>? = null,
     onClick: () -> Unit = {},
 ) {
 
@@ -135,7 +139,11 @@ fun WordSyncedLyricItem(
                 },
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {
-            lyric.lines.forEach { line ->
+            lyric.lines.forEachIndexed { part, line ->
+                val onPart = chords?.getOrNull(part).orEmpty()
+                val chordOver = remember(line.words, onPart) {
+                    if (onPart.isEmpty()) null else chordsOver(line.words.orEmpty().map { it.text }, onPart)
+                }
                 FlowRow (
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = when (lyricsAlignment) {
@@ -157,15 +165,19 @@ fun WordSyncedLyricItem(
                                 val isThisWordActive = currentPosition >= word.startMs &&
                                         currentPosition < (line.endMs ?: lyric.endMs!!)
 
-                                AnimatedWord(
-                                    wordText = word.text,
-                                    isActive = isThisWordActive,
-                                    durationMillis = duration,
-                                    role = line.role,
-                                    isOnlyBackgroundLine = !lyric.lines.any { it.role == LyricsRole.MAIN },
-                                    color = color,
-                                    useWordBounce = useWordBounce
-                                )
+                                val animatedWord = @Composable {
+                                    AnimatedWord(
+                                        wordText = word.text,
+                                        isActive = isThisWordActive,
+                                        durationMillis = duration,
+                                        role = line.role,
+                                        isOnlyBackgroundLine = !lyric.lines.any { it.role == LyricsRole.MAIN },
+                                        color = color,
+                                        useWordBounce = useWordBounce
+                                    )
+                                }
+                                if (chordOver != null) ChordAbove(chordOver[i], color, animatedWord)
+                                else animatedWord()
                             }
                         }
                     }
