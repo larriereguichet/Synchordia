@@ -111,15 +111,22 @@ fun Lyrics.withChords(durationMs: Long?, onFailure: (Throwable) -> Unit): Lyrics
 }
 
 /** Whether the line has no words: an interlude, or a passage played between the sung lines. */
-fun LyricsLine.isPassage(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
+fun LyricsLine.isPassage(): Boolean = lines.all { it.text.isEmpty() }
+
+/** When the line's last word is sung, as far as it tells: as it starts when its words are not timed. */
+private fun LyricsLine.lastWordMs(): Int =
+    if (wordSynced()) lines.maxOf { part -> part.words!!.maxOf { it.startMs } } else endMs ?: startMs
 
 /**
  * These lyrics with [chords] on them, and the chords sung on no line, an intro, a solo, an outro,
  * on the passage they are played in: the line playing when the first of them is struck if it has
  * no words, else a line of their own from then on, which the lyrics follow as they do a sung one.
- * The chords come in the order they are struck.
+ * A passage starts once a line's words are sung: a chord struck before its last word, or as it
+ * starts, is on that line, after its words.
  */
 fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
+    if (lines.isEmpty()) return copy(chords = chords)
+    val struck = chords.sortedBy { it.atMs }
     val newLines = mutableListOf<LyricsLine>()
     val newIndex = IntArray(lines.size)
     var copied = 0
@@ -131,23 +138,27 @@ fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
             passage = null
         }
     }
-    val onPassage = chords.map { chord ->
+    val placed = struck.map { chord ->
         val playing = lines.indexOfLast { it.startMs <= chord.atMs }
         copyThrough(playing)
+        val line = lines.getOrNull(playing)
         when {
-            chord.line != null -> { passage = null; null }
-            playing >= 0 && lines[playing].isPassage() -> newIndex[playing]
-            else -> passage ?: newLines.size.also {
-                passage = it
-                newLines += LyricsLine(startMs = chord.atMs.toInt(), lines = listOf(Lyric("")))
+            chord.line != null -> { passage = null; chord.copy(line = newIndex[chord.line]) }
+            line == null || !line.isPassage() && chord.atMs > line.lastWordMs() -> chord.copy(
+                line = passage ?: newLines.size.also {
+                    passage = it
+                    newLines += LyricsLine(startMs = chord.atMs.toInt(), lines = listOf(Lyric("")))
+                },
+            )
+            line.isPassage() -> chord.copy(line = newIndex[playing])
+            else -> {
+                val part = line.sungParts().last()
+                chord.copy(line = newIndex[playing], part = part, offset = line.shown(part).length)
             }
         }
     }
     copyThrough(lines.lastIndex)
-    return copy(
-        lines = newLines,
-        chords = chords.mapIndexed { i, chord -> chord.copy(line = chord.line?.let { newIndex[it] } ?: onPassage[i]) },
-    )
+    return copy(lines = newLines, chords = placed)
 }
 
 /** The chords on a syllable's letters, and those after it, joined. */

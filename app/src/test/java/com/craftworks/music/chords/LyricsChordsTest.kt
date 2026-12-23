@@ -192,6 +192,56 @@ class LyricsChordsTest {
     }
 
     @Test
+    fun aChordStruckBeforeALinesLastWordIsOnItAfterItsWords() {
+        // a passage starts once the words are sung, not within them
+        val words = listOf(SyncedWord("Under ", 1_000, null), SyncedWord("a ", 2_000, null), SyncedWord("moon", 3_000, null))
+        val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric("Under a moon", words))), line(20_000, "Over a sea"))
+        val chords = listOf(LyricChord("C", 2_500), LyricChord("D", 8_000))
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(listOf(1_000, 8_000, 20_000), played.lines.map { it.startMs })
+        assertEquals(listOf(LyricChord("C", 2_500, line = 0, offset = 12), LyricChord("D", 8_000, line = 1)), played.chords)
+    }
+
+    @Test
+    fun aChordStruckAsALineStartsIsOnIt() {
+        // a line the sheet's did not match: a passage starting with it would take its place
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(14_000, "Over a sea"))
+        val chords = listOf(LyricChord("G", 1_000, line = 0), LyricChord("D", 14_000))
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(lyrics.lines, played.lines)
+        assertEquals(LyricChord("D", 14_000, line = 1, offset = 10), played.chords.last())
+    }
+
+    @Test
+    fun chordsOutOfOrderArePlacedInTheOrderTheyAreStruck() {
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(30_000, "Over a sea"))
+        val chords = listOf(LyricChord("D", 30_000, line = 1), LyricChord("C", 25_000))
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(listOf(1_000, 25_000, 30_000), played.lines.map { it.startMs })
+        assertEquals(listOf("C" to 1, "D" to 2), played.chords.map { it.chord to it.line })
+    }
+
+    @Test
+    fun aLineWithWordsInALaterPartIsNoPassage() {
+        val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric(""), Lyric("Over a sea"))))
+
+        assertEquals(listOf(1_000, 5_000), lyrics.withPassagesOf(listOf(LyricChord("C", 5_000))).lines.map { it.startMs })
+    }
+
+    @Test
+    fun lyricsWithNoLinesGetNoPassage() {
+        val lyrics = lyricsOf()
+
+        assertEquals(lyrics.copy(chords = listOf(LyricChord("C", 5_000))), lyrics.withPassagesOf(listOf(LyricChord("C", 5_000))))
+    }
+
+    @Test
     fun aPassageOnALineWithNoWordsIsOnIt() {
         val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(6_000, ""), line(20_000, "Over a sea"))
         val chords = listOf(LyricChord("G", 1_000, line = 0), LyricChord("C", 8_000), LyricChord("D", 20_000, line = 2))
