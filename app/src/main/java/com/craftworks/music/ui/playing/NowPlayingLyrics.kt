@@ -275,8 +275,9 @@ fun LyricsView(
                     if (targetItemAfter != null) {
                         var finalScrollDelta = targetItemAfter.offset - scrollOffset
 
-                        if (lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines.isEmpty() ||
-                            lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines[0].text == "")
+                        // an interlude's dots fold away once past; a passage's chords stay
+                        val previous = (targetIndex - 1).coerceAtLeast(0)
+                        if (lyrics.lines[previous].isPassage() && chordsByLine[previous] == null)
                             finalScrollDelta -= interludeHeight
 
                         state.animateScrollBy(
@@ -426,21 +427,24 @@ fun LyricsView(
                         ) { index, lyric ->
                             val alignment = agentAlignment[lyric.agentId] ?: lyricsAlignment
                             val passage = chordsByLine[index]?.takeIf { lyric.isPassage() }
+                            val seekHere = {
+                                mediaController?.seekTo(lyric.startMs.toLong())
+                                currentPositionLyrics = lyric.startMs
+                                currentPositionScroll = lyric.startMs
+                                userScrolled = false
+                            }
 
                             if (passage != null) {
                                 PassageChords(
                                     chords = passage,
-                                    currentPosition = currentPositionLyrics,
+                                    // the chord playing, while the passage is: it alone redraws it
+                                    playing = if (index != currentLyricIndex.intValue) -1
+                                        else passage.indexOfLast { it.atMs <= currentPositionLyrics },
                                     isCurrent = index == currentLyricIndex.intValue,
                                     color = color,
                                     alignment = alignment,
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
-                                    onClick = {
-                                        mediaController?.seekTo(lyric.startMs.toLong())
-                                        currentPositionLyrics = lyric.startMs
-                                        currentPositionScroll = lyric.startMs
-                                        userScrolled = false
-                                    }
+                                    onClick = seekHere
                                 )
                             } else if (!lyric.lines.any { it.words.isNullOrEmpty() }) {
                                 WordSyncedLyricItem(
@@ -456,12 +460,7 @@ fun LyricsView(
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
                                     lyricsAlignment = alignment,
                                     chords = chordsByLine[index],
-                                    onClick = {
-                                        mediaController?.seekTo(lyric.startMs.toLong())
-                                        currentPositionLyrics = lyric.startMs
-                                        currentPositionScroll = lyric.startMs
-                                        userScrolled = false
-                                    }
+                                    onClick = seekHere
                                 )
                             } else {
                                 SyncedLyricItem(
@@ -474,12 +473,7 @@ fun LyricsView(
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
                                     lyricsAlignment = alignment,
                                     chords = chordsByLine[index],
-                                    onClick = {
-                                        mediaController?.seekTo(lyric.startMs.toLong())
-                                        currentPositionLyrics = lyric.startMs
-                                        currentPositionScroll = lyric.startMs
-                                        userScrolled = false
-                                    }
+                                    onClick = seekHere
                                 )
                             }
                         }

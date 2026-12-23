@@ -83,8 +83,8 @@ class ChordsScreenshotTest {
     fun aPassageWithNoWords() = capture {
         // the second chord playing; the same passage not playing, centred, below
         val passage = listOf("B", "F#", "E", "B").mapIndexed { i, name -> LyricChord(name, i * 2_000L, line = 0) }
-        PassageChords(passage, 3_000, true, Color.White, NowPlayingAlignment.LEFT, 0) {}
-        PassageChords(passage, 3_000, false, Color.White, NowPlayingAlignment.CENTER, 0) {}
+        PassageChords(passage, 1, true, Color.White, NowPlayingAlignment.LEFT, 0) {}
+        PassageChords(passage, -1, false, Color.White, NowPlayingAlignment.CENTER, 0) {}
     }
 
     private fun capture(content: @Composable () -> Unit) {

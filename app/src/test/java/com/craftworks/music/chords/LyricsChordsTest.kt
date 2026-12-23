@@ -180,6 +180,18 @@ class LyricsChordsTest {
     }
 
     @Test
+    fun aSungChordEndsAPassage() {
+        // a chord the sheet has before the line's words, then a solo after them
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(20_000, "Over a sea"))
+        val chords = listOf(LyricChord("E", 1_200), LyricChord("G", 3_000, line = 0), LyricChord("C", 8_000))
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(listOf(1_000, 1_200, 8_000, 20_000), played.lines.map { it.startMs })
+        assertEquals(listOf(1, 0, 2), played.chords.map { it.line })
+    }
+
+    @Test
     fun aPassageOnALineWithNoWordsIsOnIt() {
         val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(6_000, ""), line(20_000, "Over a sea"))
         val chords = listOf(LyricChord("G", 1_000, line = 0), LyricChord("C", 8_000), LyricChord("D", 20_000, line = 2))

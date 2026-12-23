@@ -39,13 +39,13 @@ import com.craftworks.music.ui.playing.NowPlayingAlignment
 const val CHORDS_TAG = "chords"
 
 /**
- * The [chords] of a passage played with no words, one after the other, the one playing at
- * [currentPosition] lit while the passage [isCurrent]: where a guitarist keeps their place.
+ * The [chords] of a passage played with no words, one after the other, the one [playing], by its
+ * index, lit: where a guitarist keeps their place. The passage is lit while it [isCurrent].
  */
 @Composable
 fun PassageChords(
     chords: List<LyricChord>,
-    currentPosition: Int,
+    playing: Int,
     isCurrent: Boolean,
     color: Color,
     alignment: NowPlayingAlignment,
@@ -57,14 +57,13 @@ fun PassageChords(
         animationSpec = tween(lyricsAnimationSpeed, 0, FastOutSlowInEasing),
         label = "Passage Alpha",
     )
-    val playing = if (isCurrent) chords.indexOfLast { it.atMs <= currentPosition } else -1
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp)
             .heightIn(min = 48.dp)
             .testTag(CHORDS_TAG)
-            .clickable { onClick() },
+            .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(24.dp, when (alignment) {
             NowPlayingAlignment.LEFT -> Alignment.Start
             NowPlayingAlignment.CENTER -> Alignment.CenterHorizontally

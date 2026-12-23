@@ -117,39 +117,36 @@ fun LyricsLine.isPassage(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
  * These lyrics with [chords] on them, and the chords sung on no line, an intro, a solo, an outro,
  * on the passage they are played in: the line playing when the first of them is struck if it has
  * no words, else a line of their own from then on, which the lyrics follow as they do a sung one.
+ * The chords come in the order they are struck.
  */
 fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
-    // the line playing as each chord sung on none is struck, -1 before the first; those played
-    // one after the other in the same line make a passage
-    val playing = chords.map { chord -> lines.indexOfLast { it.startMs <= chord.atMs } }
-    val passages = chords.indices.filter { chords[it].line == null }
-        .fold(mutableListOf<MutableList<Int>>()) { passages, i ->
-            val last = passages.lastOrNull()?.last()
-            if (last == i - 1 && playing[last] == playing[i]) passages.last() += i else passages += mutableListOf(i)
-            passages
-        }
     val newLines = mutableListOf<LyricsLine>()
     val newIndex = IntArray(lines.size)
-    val lineOf = arrayOfNulls<Int>(chords.size)
-    fun addPassagesAfter(line: Int) = passages.filter { playing[it.first()] == line }.forEach { passage ->
-        if (line >= 0 && lines[line].isPassage()) {
-            passage.forEach { lineOf[it] = newIndex[line] }
-        } else {
-            passage.forEach { lineOf[it] = newLines.size }
-            newLines += LyricsLine(startMs = chords[passage.first()].atMs.toInt(), lines = listOf(Lyric("")))
+    var copied = 0
+    var passage: Int? = null // the line of the passage being played, until a line starts or a chord is sung
+    fun copyThrough(line: Int) {
+        while (copied <= line) {
+            newIndex[copied] = newLines.size
+            newLines += lines[copied++]
+            passage = null
         }
     }
-    addPassagesAfter(-1)
-    lines.forEachIndexed { i, line ->
-        newIndex[i] = newLines.size
-        newLines += line
-        addPassagesAfter(i)
+    val onPassage = chords.map { chord ->
+        val playing = lines.indexOfLast { it.startMs <= chord.atMs }
+        copyThrough(playing)
+        when {
+            chord.line != null -> { passage = null; null }
+            playing >= 0 && lines[playing].isPassage() -> newIndex[playing]
+            else -> passage ?: newLines.size.also {
+                passage = it
+                newLines += LyricsLine(startMs = chord.atMs.toInt(), lines = listOf(Lyric("")))
+            }
+        }
     }
+    copyThrough(lines.lastIndex)
     return copy(
         lines = newLines,
-        chords = chords.mapIndexed { i, chord ->
-            chord.line?.let { chord.copy(line = newIndex[it]) } ?: chord.copy(line = lineOf[i])
-        },
+        chords = chords.mapIndexed { i, chord -> chord.copy(line = chord.line?.let { newIndex[it] } ?: onPassage[i]) },
     )
 }
 
