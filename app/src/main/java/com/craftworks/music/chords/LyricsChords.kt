@@ -106,12 +106,26 @@ fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> =
  */
 fun Lyrics.withChords(durationMs: Long?, onFailure: (Throwable) -> Unit): Lyrics {
     val songEndMs = durationMs?.takeIf { it > 0 } ?: ((lines.lastOrNull()?.startMs ?: 0) + 10_000L)
-    val chords = runCatching { chordsOf(this, songEndMs) }.onFailure(onFailure).getOrDefault(emptyList())
-    return withPassagesOf(chords)
+    return runCatching { withPassagesOf(chordsOf(this, songEndMs)) }.onFailure(onFailure).getOrDefault(this)
 }
 
-/** Whether the line has no words: an interlude, or a passage played between the sung lines. */
-fun LyricsLine.isPassage(): Boolean = lines.all { it.text.isEmpty() }
+/**
+ * Whether the line has no words: an interlude, or a passage played between the sung lines. Its
+ * first part tells, as Chora draws it.
+ */
+fun LyricsLine.isPassage(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
+
+/**
+ * This chord on the word of the [line] sung as it is struck, over its start: the first when the
+ * line's words are not timed.
+ */
+private fun LyricChord.onWordSung(line: LyricsLine): LyricChord {
+    if (!line.wordSynced()) return copy(part = line.sungParts().first(), offset = 0)
+    val (part, word) = line.sungParts()
+        .flatMap { part -> line.lines[part].words!!.indices.map { part to it } }
+        .last { (part, word) -> line.lines[part].words!![word].startMs <= atMs }
+    return copy(part = part, offset = line.lines[part].words!!.take(word).sumOf { it.text.length })
+}
 
 /** When the line's last word is sung, as far as it tells: as it starts when its words are not timed. */
 private fun LyricsLine.lastWordMs(): Int =
@@ -122,7 +136,7 @@ private fun LyricsLine.lastWordMs(): Int =
  * on the passage they are played in: the line playing when the first of them is struck if it has
  * no words, else a line of their own from then on, which the lyrics follow as they do a sung one.
  * A passage starts once a line's words are sung: a chord struck before its last word, or as it
- * starts, is on that line, after its words.
+ * starts, is on that line, on the word sung then.
  */
 fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
     if (lines.isEmpty()) return copy(chords = chords)
@@ -151,10 +165,7 @@ fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
                 },
             )
             line.isPassage() -> chord.copy(line = newIndex[playing])
-            else -> {
-                val part = line.sungParts().last()
-                chord.copy(line = newIndex[playing], part = part, offset = line.shown(part).length)
-            }
+            else -> chord.onWordSung(line).copy(line = newIndex[playing])
         }
     }
     copyThrough(lines.lastIndex)

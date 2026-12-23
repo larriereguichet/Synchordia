@@ -192,7 +192,7 @@ class LyricsChordsTest {
     }
 
     @Test
-    fun aChordStruckBeforeALinesLastWordIsOnItAfterItsWords() {
+    fun aChordStruckBeforeALinesLastWordIsOnTheWordSungThen() {
         // a passage starts once the words are sung, not within them
         val words = listOf(SyncedWord("Under ", 1_000, null), SyncedWord("a ", 2_000, null), SyncedWord("moon", 3_000, null))
         val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric("Under a moon", words))), line(20_000, "Over a sea"))
@@ -201,7 +201,7 @@ class LyricsChordsTest {
         val played = lyrics.withPassagesOf(chords)
 
         assertEquals(listOf(1_000, 8_000, 20_000), played.lines.map { it.startMs })
-        assertEquals(listOf(LyricChord("C", 2_500, line = 0, offset = 12), LyricChord("D", 8_000, line = 1)), played.chords)
+        assertEquals(listOf(LyricChord("C", 2_500, line = 0, offset = 6), LyricChord("D", 8_000, line = 1)), played.chords)
     }
 
     @Test
@@ -213,7 +213,7 @@ class LyricsChordsTest {
         val played = lyrics.withPassagesOf(chords)
 
         assertEquals(lyrics.lines, played.lines)
-        assertEquals(LyricChord("D", 14_000, line = 1, offset = 10), played.chords.last())
+        assertEquals(LyricChord("D", 14_000, line = 1, offset = 0), played.chords.last())
     }
 
     @Test
@@ -225,13 +225,6 @@ class LyricsChordsTest {
 
         assertEquals(listOf(1_000, 25_000, 30_000), played.lines.map { it.startMs })
         assertEquals(listOf("C" to 1, "D" to 2), played.chords.map { it.chord to it.line })
-    }
-
-    @Test
-    fun aLineWithWordsInALaterPartIsNoPassage() {
-        val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric(""), Lyric("Over a sea"))))
-
-        assertEquals(listOf(1_000, 5_000), lyrics.withPassagesOf(listOf(LyricChord("C", 5_000))).lines.map { it.startMs })
     }
 
     @Test

@@ -420,7 +420,8 @@ fun LyricsView(
                     contentPadding = PaddingValues(vertical = 32.dp),
                     state = state,
                 ) {
-                    if (lyrics.lines.size > 1) {
+                    // synced lyrics in one line too, when they have chords, which only this draws
+                    if (lyrics.lines.size > 1 || lyrics.chords.isNotEmpty()) {
                         itemsIndexed(
                             lyrics.lines,
                             key = { index, lyric -> "${index}:${lyric.startMs}" }
