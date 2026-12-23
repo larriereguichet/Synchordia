@@ -135,6 +135,69 @@ class LyricsChordsTest {
         assertEquals(8_777L, lyrics.withChords(durationMs = null) { throw it }.chords.last().atMs)
     }
 
+    private fun line(startMs: Int, text: String) = LyricsLine(startMs = startMs, lines = listOf(Lyric(text)))
+
+    private fun lyricsOf(vararg lines: LyricsLine) =
+        Lyrics(syncType = SyncType.LINE, source = LyricSource.MEDIA_PROVIDER, lines = lines.toList())
+
+    @Test
+    fun aPassageWithNoWordsGetsALineOfItsChordsFromItsFirst() {
+        val lyrics = lyricsOf(line(10_000, "Under a paper moon"), line(14_000, "Over a sea"))
+        val chords = listOf(
+            LyricChord("A", 2_000), LyricChord("E", 6_000),
+            LyricChord("G", 10_000, line = 0), LyricChord("D", 14_000, line = 1),
+        )
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(listOf(2_000, 10_000, 14_000), played.lines.map { it.startMs })
+        assertEquals("", played.lines[0].lines.single().text)
+        assertEquals(listOf(0, 0, 1, 2), played.chords.map { it.line })
+        assertEquals(chords.map { it.chord to it.atMs }, played.chords.map { it.chord to it.atMs })
+    }
+
+    @Test
+    fun aPassageAfterASungLineGetsALineOfItsOwn() {
+        // the song's end, or a solo between two verses
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(20_000, "Over a sea"))
+        val chords = listOf(
+            LyricChord("G", 1_000, line = 0), LyricChord("C", 8_000), LyricChord("D", 12_000),
+            LyricChord("G", 20_000, line = 1), LyricChord("E", 30_000),
+        )
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(listOf(1_000, 8_000, 20_000, 30_000), played.lines.map { it.startMs })
+        assertEquals(listOf(0, 1, 1, 2, 3), played.chords.map { it.line })
+    }
+
+    @Test
+    fun aSungLineWithNoChordEndsAPassage() {
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(10_000, "Over a sea"))
+        val chords = listOf(LyricChord("C", 2_000), LyricChord("D", 12_000))
+
+        assertEquals(listOf(1_000, 2_000, 10_000, 12_000), lyrics.withPassagesOf(chords).lines.map { it.startMs })
+    }
+
+    @Test
+    fun aPassageOnALineWithNoWordsIsOnIt() {
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"), line(6_000, ""), line(20_000, "Over a sea"))
+        val chords = listOf(LyricChord("G", 1_000, line = 0), LyricChord("C", 8_000), LyricChord("D", 20_000, line = 2))
+
+        val played = lyrics.withPassagesOf(chords)
+
+        assertEquals(lyrics.lines, played.lines)
+        assertEquals(listOf(0, 1, 2), played.chords.map { it.line })
+    }
+
+    @Test
+    fun lyricsWithEveryChordSungAreLeftAsTheyAre() {
+        val lyrics = lyricsOf(line(1_000, "Under a paper moon"))
+        val chords = listOf(LyricChord("G", 1_000, line = 0))
+
+        assertEquals(lyrics.copy(chords = chords), lyrics.withPassagesOf(chords))
+    }
+
     @Test
     fun unsyncedLyricsTimeNoChord() {
         val lyrics = Lyrics(

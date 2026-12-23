@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import com.craftworks.music.ui.playing.lyrics.CHORDS_TAG
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.Test
@@ -35,7 +36,7 @@ import java.io.File
 
 /**
  * End to end, on a device logged in to a Navidrome whose chordpro plugin serves a chord sheet for
- * the song: search its album, play it, and see the chord bar above its lyrics. The album and the
+ * the song: search its album, play it, and see its chords among its lyrics. The album and the
  * song are the library's, so they come as instrumentation arguments; without them the test is
  * skipped:
  *   adb shell am instrument -w -e album "'Pablo Honey'" -e song Creep \
@@ -93,8 +94,8 @@ class ChordsOnTvTest {
         // Read off the screen by UI Automator: while a song plays its lyrics never stop moving, and
         // Compose's queries wait for them to. Compose's waitUntil still drives the test's clock,
         // which the app's coroutines, playing the song and opening its screen, run on.
-        val chordBar = runCatching {
-            compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.textStartsWith("→ ")) }
+        val chords = runCatching {
+            compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.res(CHORDS_TAG)) }
         }
         args.getString("jam")?.toIntOrNull()?.let { slower ->
             // with the remote: the player screen never idles for Compose's queries. A key shows the
@@ -125,7 +126,7 @@ class ChordsOnTvTest {
             runCatching { compose.waitUntil(SETTLE) { false } }
         }
         screenshot()
-        assertTrue("no chord bar while $song plays, after:\n${trace.joinToString("\n")}", chordBar.isSuccess)
+        assertTrue("no chords while $song plays, after:\n${trace.joinToString("\n")}", chords.isSuccess)
     }
 
     @After

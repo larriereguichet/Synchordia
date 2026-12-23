@@ -1,6 +1,7 @@
 package com.craftworks.music.chords
 
 import com.craftworks.music.data.model.Lyrics
+import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncType
@@ -75,15 +76,6 @@ fun chordsOf(lyrics: Lyrics, songEndMs: Long): List<LyricChord> {
     }
 }
 
-/** The chord playing at a moment, and the next one. */
-data class ChordNow(val current: String?, val next: String?)
-
-/** The chord playing at [positionMs] among [chords], which are in the order they are struck. */
-fun chordAt(chords: List<LyricChord>, positionMs: Long): ChordNow {
-    val next = chords.indexOfFirst { it.atMs > positionMs }.takeIf { it >= 0 } ?: chords.size
-    return ChordNow(chords.getOrNull(next - 1)?.chord, chords.getOrNull(next)?.chord)
-}
-
 /**
  * [text] cut into its words, their spaces kept at their ends, and each word into the pieces a chord
  * sits over: cut again where one of [chords] falls, inside it, on its space, or after the text's
@@ -107,14 +99,58 @@ fun chordsOver(pieces: List<String>, chords: List<LyricChord>): List<String?> =
     chordsOnSyllables(pieces, chords).map { listOfNotNull(it.on, it.after).joinToString(" ").ifEmpty { null } }
 
 /**
- * These lyrics with their sheet's chords, timed until the song ends: after [durationMs], or when it is
+ * These lyrics with their sheet's chords, the passages played with no words among their lines (see
+ * [withPassagesOf]), timed until the song ends: after [durationMs], or when it is
  * not known some time after the last line. No chords when timing them fails, told to [onFailure]: they
  * are an extra, and the lyrics and the playback go on without them.
  */
 fun Lyrics.withChords(durationMs: Long?, onFailure: (Throwable) -> Unit): Lyrics {
     val songEndMs = durationMs?.takeIf { it > 0 } ?: ((lines.lastOrNull()?.startMs ?: 0) + 10_000L)
     val chords = runCatching { chordsOf(this, songEndMs) }.onFailure(onFailure).getOrDefault(emptyList())
-    return copy(chords = chords)
+    return withPassagesOf(chords)
+}
+
+/** Whether the line has no words: an interlude, or a passage played between the sung lines. */
+fun LyricsLine.isPassage(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
+
+/**
+ * These lyrics with [chords] on them, and the chords sung on no line, an intro, a solo, an outro,
+ * on the passage they are played in: the line playing when the first of them is struck if it has
+ * no words, else a line of their own from then on, which the lyrics follow as they do a sung one.
+ */
+fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
+    // the line playing as each chord sung on none is struck, -1 before the first; those played
+    // one after the other in the same line make a passage
+    val playing = chords.map { chord -> lines.indexOfLast { it.startMs <= chord.atMs } }
+    val passages = chords.indices.filter { chords[it].line == null }
+        .fold(mutableListOf<MutableList<Int>>()) { passages, i ->
+            val last = passages.lastOrNull()?.last()
+            if (last == i - 1 && playing[last] == playing[i]) passages.last() += i else passages += mutableListOf(i)
+            passages
+        }
+    val newLines = mutableListOf<LyricsLine>()
+    val newIndex = IntArray(lines.size)
+    val lineOf = arrayOfNulls<Int>(chords.size)
+    fun addPassagesAfter(line: Int) = passages.filter { playing[it.first()] == line }.forEach { passage ->
+        if (line >= 0 && lines[line].isPassage()) {
+            passage.forEach { lineOf[it] = newIndex[line] }
+        } else {
+            passage.forEach { lineOf[it] = newLines.size }
+            newLines += LyricsLine(startMs = chords[passage.first()].atMs.toInt(), lines = listOf(Lyric("")))
+        }
+    }
+    addPassagesAfter(-1)
+    lines.forEachIndexed { i, line ->
+        newIndex[i] = newLines.size
+        newLines += line
+        addPassagesAfter(i)
+    }
+    return copy(
+        lines = newLines,
+        chords = chords.mapIndexed { i, chord ->
+            chord.line?.let { chord.copy(line = newIndex[it]) } ?: chord.copy(line = lineOf[i])
+        },
+    )
 }
 
 /** The chords on a syllable's letters, and those after it, joined. */

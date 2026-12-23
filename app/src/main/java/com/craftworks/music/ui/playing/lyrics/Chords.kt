@@ -1,55 +1,82 @@
 package com.craftworks.music.ui.playing.lyrics
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.craftworks.music.chords.ChordNow
 import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.chords.PieceSize
 import com.craftworks.music.chords.SyllableChords
-import com.craftworks.music.chords.layoutChordLine
-import com.craftworks.music.chords.syllableSlots
 import com.craftworks.music.chords.chordsOver
+import com.craftworks.music.chords.layoutChordLine
 import com.craftworks.music.chords.piecesOf
+import com.craftworks.music.chords.syllableSlots
 import com.craftworks.music.ui.playing.NowPlayingAlignment
 
-/** The chord playing now, large, and the next one beside it: what a guitarist reads while playing. */
+/** The tag of what shows a song's chords, which a test finds them by. */
+const val CHORDS_TAG = "chords"
+
+/**
+ * The [chords] of a passage played with no words, one after the other, the one playing at
+ * [currentPosition] lit while the passage [isCurrent]: where a guitarist keeps their place.
+ */
 @Composable
-fun ChordBar(now: ChordNow, color: Color) {
-    Row(
+fun PassageChords(
+    chords: List<LyricChord>,
+    currentPosition: Int,
+    isCurrent: Boolean,
+    color: Color,
+    alignment: NowPlayingAlignment,
+    lyricsAnimationSpeed: Int,
+    onClick: () -> Unit,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (isCurrent) 1f else 0.5f,
+        animationSpec = tween(lyricsAnimationSpeed, 0, FastOutSlowInEasing),
+        label = "Passage Alpha",
+    )
+    val playing = if (isCurrent) chords.indexOfLast { it.atMs <= currentPosition } else -1
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 12.dp)
+            .heightIn(min = 48.dp)
+            .testTag(CHORDS_TAG)
+            .clickable { onClick() },
+        horizontalArrangement = Arrangement.spacedBy(24.dp, when (alignment) {
+            NowPlayingAlignment.LEFT -> Alignment.Start
+            NowPlayingAlignment.CENTER -> Alignment.CenterHorizontally
+            NowPlayingAlignment.RIGHT -> Alignment.End
+        }),
     ) {
-        Text(
-            text = now.current ?: "–",
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.Bold,
-            color = color,
-        )
-        now.next?.let {
+        chords.forEachIndexed { i, chord ->
             Text(
-                text = "→ $it",
+                text = chord.chord,
                 style = MaterialTheme.typography.headlineMedium,
-                color = color.copy(alpha = 0.6f),
+                fontWeight = FontWeight.Bold,
+                color = color.copy(alpha = if (i == playing) alpha else alpha * 0.5f),
             )
         }
     }
@@ -83,7 +110,7 @@ fun ChordedLine(
             // one node a piece, even one drawing nothing
             { chords.indices.forEach { Box { piece(it) } } },
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag(CHORDS_TAG),
     ) { (chordMeasurables, pieceMeasurables), constraints ->
         // a piece wider than the line, a long word, wraps inside itself; a chord name never does
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
