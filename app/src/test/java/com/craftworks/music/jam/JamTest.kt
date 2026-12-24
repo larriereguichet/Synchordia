@@ -44,4 +44,9 @@ class JamTest {
     fun aJamTurnedOffGivesTheSongBackItsOwnSpeed() {
         assertEquals(JamPlayback(muted = false, speed = 1f), Jam(on = false, speed = 0.7f).playback(radio = false, jamChanged = true))
     }
+
+    @Test
+    fun aJamPlayingAStemLetsItBeHeard() {
+        assertEquals(JamPlayback(muted = false, speed = 0.7f), Jam(on = true, speed = 0.7f).playback(radio = false, jamChanged = false, stem = true))
+    }
 }

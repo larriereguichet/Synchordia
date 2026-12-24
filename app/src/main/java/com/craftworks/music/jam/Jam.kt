@@ -7,10 +7,15 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Playing along with friends: the song silent, at a [speed] they choose, its own or slower, down to
- * half, its lyrics and chords still moving word by word. Off, the song plays as it is.
+ * Playing along with friends: the song silent, or one of its stems as [backing], at a [speed] they
+ * choose, its own or slower, down to half, its lyrics and chords still moving word by word. Off, the
+ * song plays as it is.
  */
-data class Jam(val on: Boolean = false, val speed: Float = 1f) {
+data class Jam(val on: Boolean = false, val speed: Float = 1f, val backing: Backing = Backing.SILENCE) {
+    /** The backing after this one among [backings], the song's, back to the first after the last. */
+    fun nextBacking(backings: List<Backing>): Jam =
+        copy(backing = backings.getOrNull(backings.indexOf(backing) + 1) ?: backings.firstOrNull() ?: Backing.SILENCE)
+
     /** Ten percent slower, down to half speed. */
     fun slower(): Jam = copy(speed = step(-1))
 
@@ -25,12 +30,12 @@ data class JamPlayback(val muted: Boolean, val speed: Float?)
 
 /**
  * What this jam does to the player for the song it plays, or a live [radio], never jammed: the song
- * muted and slowed down. Its speed is set while a jam is on, and as one starts, changes or ends
- * ([jamChanged]); otherwise left as it is, set elsewhere maybe.
+ * muted, unless it plays one of its [stem]s, and slowed down. Its speed is set while a jam is on, and
+ * as one starts, changes or ends ([jamChanged]); otherwise left as it is, set elsewhere maybe.
  */
-fun Jam.playback(radio: Boolean, jamChanged: Boolean): JamPlayback {
+fun Jam.playback(radio: Boolean, jamChanged: Boolean, stem: Boolean = false): JamPlayback {
     val jammed = on && !radio
-    return JamPlayback(muted = jammed, speed = if (on || jamChanged) (if (jammed) speed else 1f) else null)
+    return JamPlayback(muted = jammed && !stem, speed = if (on || jamChanged) (if (jammed) speed else 1f) else null)
 }
 
 /** The jam the player is in, set from its controls, which the music service applies. */
