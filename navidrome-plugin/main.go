@@ -1,5 +1,10 @@
 // The chordpro plugin hands Navidrome the ChordPro sheet beside a track, with its lyrics, so that
 // Synchordia gets both through getLyricsBySongId.
+//
+// Every other client of the server gets the sheet too, as a second lyrics entry, unsynced, its
+// language "chordpro": one that lists the entries may offer it. The plugin API gives no other way
+// out, no route of its own and no client in the request, and Navidrome caches the answer for all;
+// a library whose listeners' client shows it is better kept without .cho files.
 package main
 
 import (
