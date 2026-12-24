@@ -38,18 +38,30 @@ fun Jam.playback(radio: Boolean, jamChanged: Boolean, stem: Boolean = false): Ja
     return JamPlayback(muted = jammed && !stem, speed = if (on || jamChanged) (if (jammed) speed else 1f) else null)
 }
 
-/** The jam the player is in, set from its controls, which the music service applies. */
+/**
+ * The jam the player is in, set from its controls, which the music service applies; and the
+ * [backings] the song playing can be jammed with, which the service finds.
+ */
 object JamState {
     val jam = MutableStateFlow(Jam())
+    val backings = MutableStateFlow(listOf(Backing.SILENCE))
 }
 
 /** A song's ReplayGain, [gainDb], as the player's volume, at most full. */
 fun replayGainVolume(gainDb: Float): Float = 10f.pow(gainDb / 20f).coerceIn(0f, 1f)
 
-/** The [jam] on this player, for the song it plays: its volume, else the song's ReplayGain, and its speed. */
+/**
+ * The [jam] on this player, for the song it plays: its volume, full for a stem, whose gain is not
+ * the song's, else the song's ReplayGain; and its speed.
+ */
 fun Player.applyVolumeAndSpeed(jam: Jam, jamChanged: Boolean) {
     val metadata = currentMediaItem?.mediaMetadata
-    val playback = jam.playback(metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION, jamChanged)
-    volume = if (playback.muted) 0f else replayGainVolume(metadata?.extras?.getFloat("replayGain") ?: 0f)
+    val stem = playsStem
+    val playback = jam.playback(metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION, jamChanged, stem)
+    volume = when {
+        playback.muted -> 0f
+        stem -> 1f
+        else -> replayGainVolume(metadata?.extras?.getFloat("replayGain") ?: 0f)
+    }
     playback.speed?.let { setPlaybackSpeed(it) }
 }

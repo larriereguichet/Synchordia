@@ -16,17 +16,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import com.craftworks.music.R
+import com.craftworks.music.jam.Backing
 import com.craftworks.music.jam.Jam
 import com.craftworks.music.jam.JamState
 import kotlin.math.roundToInt
 
 /**
- * Jam mode, to play along with friends: the song silent, slowed down by steps of ten percent if it
- * goes too fast, its lyrics and chords still moving word by word.
+ * Jam mode, to play along with friends: the song silent, or one of its stems, slowed down by steps
+ * of ten percent if it goes too fast, its lyrics and chords still moving word by word.
  */
 @Composable
 fun JamControls(color: Color, modifier: Modifier = Modifier) {
     val jam by JamState.jam.collectAsStateWithLifecycle()
+    val backings by JamState.backings.collectAsStateWithLifecycle()
     val slower = stringResource(R.string.jam_slower)
     val faster = stringResource(R.string.jam_faster)
     fun set(new: Jam) {
@@ -41,6 +43,12 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
         OutlinedButton(onClick = { set(jam.copy(on = !jam.on)) }) {
             Text((if (jam.on) "✓ " else "") + stringResource(R.string.jam_mode))
         }
+        if (jam.on && backings.size > 1) {
+            // one button turning through the song's backings, which keeps the remote's focus
+            OutlinedButton(onClick = { set(jam.nextBacking(backings)) }) {
+                Text(stringResource(jam.backing.label) + " ▸")
+            }
+        }
         if (jam.on) {
             OutlinedButton(onClick = { set(jam.slower()) }, modifier = Modifier.semantics { contentDescription = slower }) { Text("−", Modifier.clearAndSetSemantics {}) }
             Text("${(jam.speed * 100).roundToInt()} %", color = color)
@@ -48,3 +56,11 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** What a backing is called on its button. */
+private val Backing.label: Int
+    get() = when (this) {
+        Backing.SILENCE -> R.string.jam_silence
+        Backing.NO_GUITAR -> R.string.jam_no_guitar
+        Backing.GUITAR_ONLY -> R.string.jam_guitar_only
+    }

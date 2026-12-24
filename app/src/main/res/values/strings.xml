@@ -14,6 +14,9 @@
     <string name="jam_mode">Jam</string>
     <string name="jam_slower">Slower</string>
     <string name="jam_faster">Faster</string>
+    <string name="jam_silence">Silence</string>
+    <string name="jam_no_guitar">No guitar</string>
+    <string name="jam_guitar_only">Guitar only</string>
 
     // Media Providers
     <string name="source_navidrome" translatable="false">Navidrome</string>

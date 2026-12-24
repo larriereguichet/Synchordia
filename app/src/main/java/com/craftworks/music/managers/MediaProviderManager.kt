@@ -1,5 +1,6 @@
 package com.craftworks.music.managers
 
+import com.craftworks.music.jam.isStems
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
@@ -53,7 +54,8 @@ object MediaProviderManager {
         currentProviderId = id
 
         mediaProvider.id = id
-        mediaProvider.data = MediaProviderData(mediaProvider.getMusicFolderList().map { Pair(it, true) })
+        // the stems library is never browsed, only searched for a jam's stems
+        mediaProvider.data = MediaProviderData(mediaProvider.getMusicFolderList().filterNot { it.isStems() }.map { Pair(it, true) })
 
         updateProvidersFlow()
         saveProviders()
