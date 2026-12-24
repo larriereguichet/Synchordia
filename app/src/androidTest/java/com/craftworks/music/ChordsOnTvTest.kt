@@ -22,14 +22,16 @@ import com.craftworks.music.jam.JamState
 import com.craftworks.music.jam.playsStem
 import com.craftworks.music.player.ChoraMediaLibraryService
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.media3.common.Player
 import androidx.test.uiautomator.By
+import com.craftworks.music.data.model.id
+import com.craftworks.music.data.repository.LyricsState
+import com.craftworks.music.ui.playing.lyrics.CHORDS_TAG
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import com.craftworks.music.data.repository.LyricsState
-import com.craftworks.music.ui.playing.lyrics.CHORDS_TAG
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.Test
@@ -45,7 +47,8 @@ import java.io.File
  *     com.craftworks.music.dev.test/androidx.test.runner.AndroidJUnitRunner
  * With -e at <ms>, its screenshot is taken at that moment of the song, a chorus say. With -e jam <n>,
  * it turns jam mode on from the player's controls and slows it down n times: the song silent, slower;
- * with -e backing <k> too, it presses the backing button k times: one of the song's stems heard.
+ * with -e backing <k> too, it presses the backing button k times: one of the song's stems heard,
+ * and with -e shuffle true, the album shuffled first, played on in the same order.
  * It acts through the app's semantics, not the remote: on a TV, UI Automator's accessibility
  * connection keeps the navigation drawer open and the focus from leaving the home screen.
  */
@@ -91,6 +94,7 @@ class ChordsOnTvTest {
         clickNear(hasText(album))
         // the album, not the search, whose results may hold the song too
         compose.waitUntilDoesNotExist(hasSetTextAction(), TIMEOUT)
+        LyricsState.lyrics.value = null // none left of a song played before, restored as the app starts
         clickNear(hasText(song))
         played = true
 
@@ -99,18 +103,28 @@ class ChordsOnTvTest {
         // Automator misses one time in a few the chords on screen. Compose's waitUntil still drives
         // the test's clock, which the app's coroutines, playing the song and opening its screen, run on.
         val chords = runCatching {
-            compose.waitUntil(PLAYING_TIMEOUT) { LyricsState.lyrics.value?.chords.orEmpty().isNotEmpty() }
+            compose.waitUntil(PLAYING_TIMEOUT) {
+                playingTitle() == song && LyricsState.lyrics.value?.chords.orEmpty().isNotEmpty()
+            }
         }
-        args.getString("jam")?.toIntOrNull()?.let { slower ->
+        if (chords.isSuccess) {
+            // the player screen open, its chords drawn, for the screenshot and the keys to reach
+            // its controls; past the timeout too, as UI Automator may miss them
+            runCatching { compose.waitUntil(TIMEOUT) { device.hasObject(By.res(CHORDS_TAG)) } }
+        }
+        if (args.getString("shuffle").toBoolean()) {
+            shuffled = true
+            onPlayer { it.shuffleModeEnabled = true }
+        }
+        // without chords, the player screen may not be open for the keys: the test fails on them
+        args.getString("jam")?.toIntOrNull()?.takeIf { chords.isSuccess }?.let { slower ->
+            val order = playOrder()
             // with the remote: the player screen never idles for Compose's queries. A key shows the
             // controls, the focus on play; down to the progress bar, down to Jam, then right to −
             fun press(vararg keys: Int) = keys.forEach {
                 device.pressKeyCode(it)
                 runCatching { compose.waitUntil(KEY_PAUSE) { false } }
             }
-            // the player screen open first, its chords drawn, for the keys to reach its controls;
-            // past the timeout too, as UI Automator may miss them
-            runCatching { compose.waitUntil(TIMEOUT) { device.hasObject(By.res(CHORDS_TAG)) } }
             jammed = true // reset after, even should a key fail
             press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -127,12 +141,10 @@ class ChordsOnTvTest {
             var volume = -1f
             var speed = -1f
             var stem = false
-            instrumentation.runOnMainSync {
-                ChoraMediaLibraryService.getInstance()?.player?.let {
-                    volume = it.volume
-                    speed = it.playbackParameters.speed
-                    stem = it.playsStem
-                }
+            onPlayer {
+                volume = it.volume
+                speed = it.playbackParameters.speed
+                stem = it.playsStem
             }
             assertEquals(maxOf(0.5f, 1f - slower / 10f), speed, 0.001f)
             if (backing == null) {
@@ -140,10 +152,11 @@ class ChordsOnTvTest {
             } else {
                 assertTrue("no stem plays after $backing presses on the backing: ${JamState.jam.value}, backings ${JamState.backings.value}", stem)
                 assertEquals(1f, volume, 0f)
+                assertEquals("the queue's order once a stem plays", order, playOrder())
             }
         }
         args.getString("at")?.toLongOrNull()?.let { at ->
-            instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.seekTo(at) }
+            onPlayer { it.seekTo(at) }
             // waiting on the test's clock, which the app's coroutines run on
             runCatching { compose.waitUntil(SETTLE) { false } }
         }
@@ -154,11 +167,37 @@ class ChordsOnTvTest {
     @After
     fun pause() {
         if (jammed) JamState.jam.value = Jam()
+        if (shuffled) onPlayer { it.shuffleModeEnabled = false }
         if (played) device.executeShellCommand("input keyevent KEYCODE_MEDIA_PAUSE")
     }
 
     /** Whether the test turned jam mode on, which it turns off: the TV is the household's. */
     private var jammed = false
+
+    /** Whether the test shuffled the queue, which it then plays in order again. */
+    private var shuffled = false
+
+    private fun onPlayer(action: (Player) -> Unit) =
+        instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.let(action) }
+
+    private fun playingTitle(): String? {
+        var title: String? = null
+        onPlayer { title = it.currentMediaItem?.mediaMetadata?.title?.toString() }
+        return title
+    }
+
+    /** The queue's songs in the order the player plays them, shuffled or not. */
+    private fun playOrder(): List<String?> {
+        var order = emptyList<String?>()
+        onPlayer { player ->
+            val timeline = player.currentTimeline
+            val shuffled = player.shuffleModeEnabled
+            order = generateSequence(timeline.getFirstWindowIndex(shuffled).takeIf { it >= 0 }) {
+                timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, shuffled).takeIf { next -> next >= 0 }
+            }.map { player.getMediaItemAt(it).mediaMetadata.id }.toList()
+        }
+        return order
+    }
 
     /**
      * Clicks, through its click action as TV components take no touch, the clickable view nearest

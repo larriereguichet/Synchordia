@@ -37,12 +37,17 @@ class StemSwapTest {
         return order.map { player.getMediaItemAt(it).localConfiguration!!.uri.toString() }.toList()
     }
 
-    @Test
-    fun aShuffledQueueKeepsItsOrder() {
+    /** Five songs shuffled, the last playing, third in the order. */
+    private fun shuffledAtTheLast() {
         queue(5)
         player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(3, 0, 4, 1, 2), 0))
         player.shuffleModeEnabled = true
         player.seekTo(4, 0)
+    }
+
+    @Test
+    fun aShuffledQueueKeepsItsOrder() {
+        shuffledAtTheLast()
 
         player.playFrom(Uri.parse("media://p/stem4"))
 
@@ -51,6 +56,21 @@ class StemSwapTest {
             playOrder(),
         )
         assertEquals(4, player.currentMediaItemIndex)
+    }
+
+    @Test
+    fun aShuffledQueuePassesByNoOtherSong() {
+        shuffledAtTheLast()
+        val turnedTo = mutableListOf<String>()
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                turnedTo += mediaItem?.localConfiguration?.uri.toString()
+            }
+        })
+
+        player.playFrom(Uri.parse("media://p/stem4"))
+
+        assertEquals(listOf("media://p/stem4"), turnedTo)
     }
 
     @Test

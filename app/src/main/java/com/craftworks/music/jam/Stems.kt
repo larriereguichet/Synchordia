@@ -91,17 +91,20 @@ private fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>, swapping:
 }
 
 /**
- * Plays the current item from [uri] instead, at the same moment, the queue in the same order: the
- * player shuffles the replacing item anywhere, as one added.
+ * Plays the current item from [uri] instead, at the same moment, the queue in the same order. The
+ * new item is added beside it and turned to before it is removed: a player removing the item it
+ * plays turns to the next one, another song when shuffled, as it shuffles an added item anywhere.
  */
 internal fun Player.playFrom(uri: Uri) {
     val item = currentMediaItem ?: return
     val index = currentMediaItemIndex
     val position = currentPosition
-    val order = (this as? ExoPlayer)?.shuffleOrder
-    replaceMediaItem(index, item.buildUpon().setUri(uri).build())
-    order?.let { (this as ExoPlayer).setShuffleOrder(it) }
-    seekTo(index, position)
+    val exoPlayer = this as? ExoPlayer
+    val order = exoPlayer?.shuffleOrder
+    addMediaItem(index + 1, item.buildUpon().setUri(uri).build())
+    seekTo(index + 1, position)
+    removeMediaItem(index)
+    if (order != null) exoPlayer.setShuffleOrder(order)
 }
 
 /**
