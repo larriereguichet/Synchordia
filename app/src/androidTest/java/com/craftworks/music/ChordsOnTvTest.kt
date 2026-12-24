@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.craftworks.music.jam.Jam
 import com.craftworks.music.jam.JamState
+import com.craftworks.music.jam.playsStem
 import com.craftworks.music.player.ChoraMediaLibraryService
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -42,7 +43,8 @@ import java.io.File
  *   adb shell am instrument -w -e album "'Pablo Honey'" -e song Creep \
  *     com.craftworks.music.dev.test/androidx.test.runner.AndroidJUnitRunner
  * With -e at <ms>, its screenshot is taken at that moment of the song, a chorus say. With -e jam <n>,
- * it turns jam mode on from the player's controls and slows it down n times: the song silent, slower.
+ * it turns jam mode on from the player's controls and slows it down n times: the song silent, slower;
+ * with -e backing <k> too, it presses the backing button k times: one of the song's stems heard.
  * It acts through the app's semantics, not the remote: on a TV, UI Automator's accessibility
  * connection keeps the navigation drawer open and the focus from leaving the home screen.
  */
@@ -119,6 +121,21 @@ class ChordsOnTvTest {
             }
             assertEquals(0f, volume, 0f)
             assertEquals(maxOf(0.5f, 1f - slower / 10f), speed, 0.001f)
+            args.getString("backing")?.toIntOrNull()?.let { presses ->
+                // right of +, the backing button, there once the song's stems are found
+                press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+                repeat(presses) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+                runCatching { compose.waitUntil(SETTLE) { false } }
+                var stem = false
+                instrumentation.runOnMainSync {
+                    ChoraMediaLibraryService.getInstance()?.player?.let {
+                        stem = it.playsStem
+                        volume = it.volume
+                    }
+                }
+                assertTrue("no stem plays after $presses presses on the backing", stem)
+                assertEquals(1f, volume, 0f)
+            }
         }
         args.getString("at")?.toLongOrNull()?.let { at ->
             instrumentation.runOnMainSync { ChoraMediaLibraryService.getInstance()?.player?.seekTo(at) }

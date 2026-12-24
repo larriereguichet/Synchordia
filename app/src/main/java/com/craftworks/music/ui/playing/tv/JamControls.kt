@@ -43,16 +43,16 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
         OutlinedButton(onClick = { set(jam.copy(on = !jam.on)) }) {
             Text((if (jam.on) "✓ " else "") + stringResource(R.string.jam_mode))
         }
+        if (jam.on) {
+            OutlinedButton(onClick = { set(jam.slower()) }, modifier = Modifier.semantics { contentDescription = slower }) { Text("−", Modifier.clearAndSetSemantics {}) }
+            Text("${(jam.speed * 100).roundToInt()} %", color = color)
+            OutlinedButton(onClick = { set(jam.faster()) }, modifier = Modifier.semantics { contentDescription = faster }) { Text("+", Modifier.clearAndSetSemantics {}) }
+        }
         if (jam.on && backings.size > 1) {
             // one button turning through the song's backings, which keeps the remote's focus
             OutlinedButton(onClick = { set(jam.nextBacking(backings)) }) {
                 Text(stringResource(jam.backing.label) + " ▸")
             }
-        }
-        if (jam.on) {
-            OutlinedButton(onClick = { set(jam.slower()) }, modifier = Modifier.semantics { contentDescription = slower }) { Text("−", Modifier.clearAndSetSemantics {}) }
-            Text("${(jam.speed * 100).roundToInt()} %", color = color)
-            OutlinedButton(onClick = { set(jam.faster()) }, modifier = Modifier.semantics { contentDescription = faster }) { Text("+", Modifier.clearAndSetSemantics {}) }
         }
     }
 }
