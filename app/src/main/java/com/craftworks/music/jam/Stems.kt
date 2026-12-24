@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.MusicFolder
@@ -86,9 +87,20 @@ private fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>, swapping:
     if (wanted == playing) return
     val uri = mediaUri(metadata.providerId, wanted)
     swapping(uri)
+    playFrom(uri)
+}
+
+/**
+ * Plays the current item from [uri] instead, at the same moment, the queue in the same order: the
+ * player shuffles the replacing item anywhere, as one added.
+ */
+internal fun Player.playFrom(uri: Uri) {
+    val item = currentMediaItem ?: return
     val index = currentMediaItemIndex
     val position = currentPosition
+    val order = (this as? ExoPlayer)?.shuffleOrder
     replaceMediaItem(index, item.buildUpon().setUri(uri).build())
+    order?.let { (this as ExoPlayer).setShuffleOrder(it) }
     seekTo(index, position)
 }
 
