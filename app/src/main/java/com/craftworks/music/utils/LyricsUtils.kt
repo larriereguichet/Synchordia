@@ -101,7 +101,7 @@ fun separateBackgroundLyrics(
                 .replace("(", "")
         )
 
-        if (Regex("\\)[,;:]?$").containsMatchIn(trimmedText)) inBg = false
+        if (Regex("\\)\\W*$").containsMatchIn(trimmedText)) inBg = false
 
         if (clean.text.isBlank()) continue
 

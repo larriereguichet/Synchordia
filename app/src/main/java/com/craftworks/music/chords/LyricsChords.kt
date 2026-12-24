@@ -17,10 +17,14 @@ import fr.larriereguichet.chordpro.placedChords
 data class LyricChord(val chord: String, val atMs: Long, val line: Int? = null, val part: Int = 0, val offset: Int = 0)
 
 /**
- * The indexes of the parts of a line its chords are sung on: its main ones, or all of them when it
- * has none. Joined by a space, their texts as [shown] make the one the sheet's lines are matched against.
+ * The indexes of the parts of a line its chords are sung on: all of them, its backing vocals too,
+ * which the sheets write in parentheses as the lyrics do. Joined by a space, their texts as [shown]
+ * make the one the sheet's lines are matched against.
  */
-private fun LyricsLine.sungParts(): List<Int> =
+private fun LyricsLine.sungParts(): List<Int> = lines.indices.toList()
+
+/** The indexes of the parts of a line its main voice sings, or all of them when it has none. */
+private fun LyricsLine.mainParts(): List<Int> =
     lines.indices.filter { lines[it].role == LyricsRole.MAIN }.ifEmpty { lines.indices.toList() }
 
 /**
@@ -128,11 +132,11 @@ private fun LyricChord.onWordSung(line: LyricsLine): LyricChord {
 }
 
 /**
- * Until when the line's words are sung, as far as it tells: the start of the last of its sung parts'
- * words when they are timed, else its end, or its start when it has none.
+ * Until when the line's words are sung, as far as it tells: the start of the last of its main
+ * voice's words when they are timed, else its end, or its start when it has none.
  */
 private fun LyricsLine.sungUntilMs(): Int =
-    if (wordSynced()) sungParts().maxOf { part -> lines[part].words!!.maxOf { it.startMs } } else endMs ?: startMs
+    if (wordSynced()) mainParts().maxOf { part -> lines[part].words!!.maxOf { it.startMs } } else endMs ?: startMs
 
 /**
  * These lyrics with [chords] on them, and the chords sung on no line, an intro, a solo, an outro,

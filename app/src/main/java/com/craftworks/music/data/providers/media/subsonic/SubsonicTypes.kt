@@ -601,9 +601,32 @@ data class SubsonicCue(
 /** The language under which Synchordia's Navidrome plugin hands the song's ChordPro sheet. */
 private const val CHORDPRO_LANG = "chordpro"
 
-/** A server's lyrics, the chord sheet among them taken out and joined to each of the others. */
+/**
+ * A server's lyrics, their backing vocals in parentheses, the chord sheet among them taken out and
+ * joined to each of the others.
+ */
 fun List<SubsonicStructuredLyrics>.toLyricsWithChordSheet(): List<Lyrics> {
     val (sheets, lyrics) = partition { it.lang == CHORDPRO_LANG }
     val sheet = sheets.firstOrNull()?.line?.joinToString("\n") { it.value }
-    return lyrics.map { it.toLyrics().copy(chordPro = sheet) }
+    return lyrics.map { it.toLyrics().withBackingInParentheses().copy(chordPro = sheet) }
 }
+
+/**
+ * These lyrics with the words their lines sing in parentheses as backing vocals: the convention of
+ * the sheets and lyrics we write, as Navidrome declares no backing singer for an .lrc. Each main
+ * part timed by its words, one of them opening a parenthesis, is cut into its main and backing
+ * parts, in the order they are sung.
+ */
+private fun Lyrics.withBackingInParentheses(): Lyrics = copy(lines = lines.map { line ->
+    line.copy(lines = line.lines.flatMap { part ->
+        val words = part.words
+        if (part.role != LyricsRole.MAIN || words.isNullOrEmpty() || words.none { it.text.trimStart().startsWith("(") }) {
+            listOf(part)
+        } else {
+            // each part lit until the line ends, as the words of the line are
+            separateBackgroundLyrics(words, part.startMs ?: line.startMs, part.endMs ?: line.endMs).lines.map {
+                it.copy(startMs = it.words?.firstOrNull()?.startMs ?: part.startMs, endMs = part.endMs)
+            }
+        }
+    })
+})

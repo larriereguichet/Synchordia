@@ -93,6 +93,25 @@ class LyricsChordsTest {
     }
 
     @Test
+    fun aChordOverBackingVocalsSitsOnThem() {
+        // the sheets keep the parentheses the lyrics put around backing vocals, which are a part of their own
+        fun words(vararg w: Pair<String, Int>) = w.map { (text, at) -> SyncedWord(text, at, null) }
+        val line = LyricsLine(
+            startMs = 1_000,
+            lines = listOf(
+                Lyric("Under", words("Under " to 1_000)),
+                Lyric("ooh", words("ooh" to 2_000), role = LyricsRole.BG),
+                Lyric("a moon", words("a " to 3_000, "moon" to 3_500)),
+            ),
+        )
+        val lyrics = lyricsOf(line).copy(syncType = SyncType.WORD, chordPro = "Under [C](ooh) [G]a moon")
+
+        val chords = chordsOf(lyrics, songEndMs = 60_000)
+
+        assertEquals(listOf(Triple(1, 0, 2_000L), Triple(2, 0, 3_000L)), chords.map { Triple(it.part, it.offset, it.atMs) })
+    }
+
+    @Test
     fun theChordsOfWordSyncedLyricsAreOnTheirWordsText() {
         // what is shown, the words, may differ from the part's text: a TTML part's has no spaces
         val words = listOf(SyncedWord("Under ", 1_000, null), SyncedWord("a ", 2_000, null), SyncedWord("moon", 3_000, null))
