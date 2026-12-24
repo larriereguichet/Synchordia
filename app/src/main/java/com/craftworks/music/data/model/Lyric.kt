@@ -55,6 +55,7 @@ data class Lyrics(
     val syncType: SyncType,
     val source: LyricSource,
     val credit: LyricSourceCredit? = null,
+    val aiSynced: Boolean = false,
     val lines: List<LyricsLine>,
     val agents: List<LyricsAgent> = emptyList(),
     /** The song's ChordPro sheet, when the server has one beside it, to time its chords on these lyrics. */
@@ -156,6 +157,7 @@ data class UnisonLyricsData(
     val videoId: String,
     val lyrics: String? = null,
     val format: String,
+    val syncType: String,
     val submitter: UnisonSubmitter,
     val matchScore: Double? = null,
 )

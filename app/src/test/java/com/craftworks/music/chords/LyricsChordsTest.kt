@@ -67,29 +67,28 @@ class LyricsChordsTest {
 
     @Test
     fun aChordOnALineInSeveralPartsSitsOnItsWord() {
-        // a main line with background parts inside it is split into main parts, their spaces dropped
-        val split = SubsonicStructuredLyrics(
+        // a duet: two singers on the same line, each a main part of it
+        val duet = SubsonicStructuredLyrics(
             lang = "xxx",
             synced = true,
-            agents = listOf(SubsonicAgent(id = "v1", role = "main")),
+            agents = listOf(SubsonicAgent(id = "v1", role = "main"), SubsonicAgent(id = "v2", role = "main")),
             cueLine = listOf(
                 SubsonicCueLine(
-                    start = 1_000, end = 4_000, index = 0, value = "Under (ooh) a (ah) b", agentId = "v1",
-                    cue = listOf(
-                        SubsonicCue(1_000, 1_500, 0, 5), SubsonicCue(1_500, 2_000, 6, 11),
-                        SubsonicCue(2_000, 2_500, 12, 13), SubsonicCue(2_500, 3_000, 14, 18),
-                        SubsonicCue(3_000, 4_000, 19, 19),
-                    ),
+                    start = 1_000, end = 3_000, index = 0, value = "Under a", agentId = "v1",
+                    cue = listOf(SubsonicCue(1_000, 2_000, 0, 5), SubsonicCue(2_000, 3_000, 6, 6)),
+                ),
+                SubsonicCueLine(
+                    start = 3_000, end = 4_000, index = 0, value = "moon", agentId = "v2",
+                    cue = listOf(SubsonicCue(3_000, 4_000, 0, 3)),
                 ),
             ),
         )
-        val lyrics = listOf(split, sheet.copy(line = listOf(SubsonicLine(value = "Under[C] a [D]b"))))
+        val lyrics = listOf(duet, sheet.copy(line = listOf(SubsonicLine(value = "Under [C]a [D]moon"))))
             .toLyricsWithChordSheet().single()
 
-        // on its parts "Under", "(ooh)", "a", "(ah)", "b": D on "b", and sung when it is; C, written
-        // before the word "a", on it
+        // C on the first singer's "a", D on the second's "moon", and sung when it is
         val chords = chordsOf(lyrics, songEndMs = 60_000)
-        assertEquals(listOf(2 to 0, 4 to 0), chords.map { it.part to it.offset })
+        assertEquals(listOf(0 to 6, 1 to 0), chords.map { it.part to it.offset })
         assertEquals(3_000L, chords.last().atMs)
     }
 

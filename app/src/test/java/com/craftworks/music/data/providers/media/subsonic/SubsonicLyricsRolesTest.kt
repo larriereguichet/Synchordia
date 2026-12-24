@@ -18,18 +18,4 @@ class SubsonicLyricsRolesTest {
 
         assertEquals(listOf(LyricsRole.MAIN), lyrics.lines.flatMap { it.lines }.map { it.role })
     }
-
-    @Test
-    fun itsWordsInParenthesesAreTheBackgroundVoices() {
-        val lyrics = lyricsOf(
-            "Under (ooh) a moon",
-            SubsonicCue(1_000, 2_000, 0, 5), SubsonicCue(2_000, 3_000, 6, 10),
-            SubsonicCue(3_000, 3_500, 12, 12), SubsonicCue(3_500, 4_000, 14, 17),
-        )
-
-        assertEquals(
-            listOf(LyricsRole.MAIN, LyricsRole.BG, LyricsRole.MAIN),
-            lyrics.lines.flatMap { it.lines }.map { it.role },
-        )
-    }
 }

@@ -48,6 +48,7 @@ class LyricsRepository @Inject constructor(
         }
 
         val providers = mediaProviderSettingsManager.lyricProvidersFlow.first().filter { it.enabled }
+        val filterAi = mediaProviderSettingsManager.filterAiSyncFlow.first()
 
         lyricsFetchJob?.cancel()
 
@@ -66,7 +67,9 @@ class LyricsRepository @Inject constructor(
                                 LyricSource.NETEASE -> neteaseDataSource.getLyrics(metadata)
                             }
                         }
-                    }.awaitAll().filterNotNull()
+                    }.awaitAll()
+                        .filterNotNull()
+                        .filter { !filterAi || !it.aiSynced }
 
                     val best = results.firstOrNull { it.syncType == SyncType.WORD }
                         ?: results.firstOrNull { it.syncType == SyncType.LINE }
