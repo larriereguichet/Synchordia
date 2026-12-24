@@ -652,3 +652,13 @@ data class SubsonicCue(
     val byteStart: Int,
     val byteEnd: Int
 )
+
+/** The language under which Synchordia's Navidrome plugin hands the song's ChordPro sheet. */
+private const val CHORDPRO_LANG = "chordpro"
+
+/** A server's lyrics, the chord sheet among them taken out and joined to each of the others. */
+fun List<SubsonicStructuredLyrics>.toLyricsWithChordSheet(): List<Lyrics> {
+    val (sheets, lyrics) = partition { it.lang == CHORDPRO_LANG }
+    val sheet = sheets.firstOrNull()?.line?.joinToString("\n") { it.value }
+    return lyrics.map { it.toLyrics().copy(chordPro = sheet) }
+}

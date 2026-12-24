@@ -8,9 +8,9 @@ data class SheetInfo(val key: String?, val capo: Int?)
 
 fun sheetInfo(chordPro: String): SheetInfo {
     val ours = chordPro.lines()
-        .mapNotNull { DIRECTIVE.matchEntire(it.trim())?.groupValues }
-        .filter { isOurs(it[2]) }
-        .sortedByDescending { it[2] == "guitar" }
-    fun first(name: String) = ours.firstOrNull { it[1] == name }?.get(3)
+        .mapNotNull(::directiveOf)
+        .filter { it.isOurs() }
+        .sortedByDescending { it.selector == "guitar" }
+    fun first(name: String) = ours.firstOrNull { it.name == name }?.value
     return SheetInfo(key = first("key"), capo = first("capo")?.toIntOrNull())
 }

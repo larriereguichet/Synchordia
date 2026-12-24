@@ -3,6 +3,7 @@ package com.craftworks.music.chords
 import com.craftworks.music.data.model.LyricSource
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
+import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.SyncType
 import com.craftworks.music.data.model.SyncedWord
@@ -11,6 +12,7 @@ import com.craftworks.music.data.providers.media.subsonic.SubsonicCue
 import com.craftworks.music.data.providers.media.subsonic.SubsonicCueLine
 import com.craftworks.music.data.providers.media.subsonic.SubsonicLine
 import com.craftworks.music.data.providers.media.subsonic.SubsonicStructuredLyrics
+import com.craftworks.music.data.providers.media.subsonic.toLyricsWithChordSheet
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -202,6 +204,37 @@ class LyricsChordsTest {
 
         assertEquals(listOf(1_000, 8_000, 20_000), played.lines.map { it.startMs })
         assertEquals(listOf(LyricChord("C", 2_500, line = 0, offset = 6), LyricChord("D", 8_000, line = 1)), played.chords)
+    }
+
+    @Test
+    fun theLyricsShownTakeTheChordSheetWhicheverLyricsHadIt() {
+        // the server's lyrics are timed by line, another provider's by word
+        val server = lyricsOf(line(1_000, "Under a paper moon")).copy(chordPro = "[G]Under a paper moon")
+        val byWord = lyricsOf(line(1_000, "Under a paper moon")).copy(syncType = SyncType.WORD, source = LyricSource.LRCLIB)
+
+        assertEquals(byWord.copy(chordPro = "[G]Under a paper moon"), byWord.withChordSheetOf(listOf(server, byWord)))
+    }
+
+    @Test
+    fun aPassageStartsOnceTheMainWordsAreSungWhateverTheBackingVoicesSing() {
+        val main = Lyric("Under a moon", listOf(SyncedWord("Under ", 1_000, null), SyncedWord("a moon", 5_000, null)))
+        val echo = Lyric("(moon)", listOf(SyncedWord("(moon)", 7_000, null)), role = LyricsRole.BG)
+        val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(main, echo)), line(20_000, "Over a sea"))
+
+        val played = lyrics.withPassagesOf(listOf(LyricChord("E", 6_000)))
+
+        assertEquals(listOf(1_000, 6_000, 20_000), played.lines.map { it.startMs })
+    }
+
+    @Test
+    fun aChordStruckBeforeALinesFirstWordIsOnIt() {
+        // a line timed before its words: a TTML paragraph beginning before its first span
+        val words = listOf(SyncedWord("Under ", 1_200, null), SyncedWord("a moon", 2_000, null))
+        val lyrics = lyricsOf(LyricsLine(startMs = 1_000, lines = listOf(Lyric("Under a moon", words))))
+
+        val played = lyrics.withPassagesOf(listOf(LyricChord("C", 1_100)))
+
+        assertEquals(listOf(LyricChord("C", 1_100, line = 0, offset = 0)), played.chords)
     }
 
     @Test

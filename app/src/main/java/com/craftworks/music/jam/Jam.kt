@@ -42,7 +42,7 @@ object JamState {
 fun replayGainVolume(gainDb: Float): Float = 10f.pow(gainDb / 20f).coerceIn(0f, 1f)
 
 /** The [jam] on this player, for the song it plays: its volume, else the song's ReplayGain, and its speed. */
-fun Player.applyJam(jam: Jam, jamChanged: Boolean) {
+fun Player.applyVolumeAndSpeed(jam: Jam, jamChanged: Boolean) {
     val metadata = currentMediaItem?.mediaMetadata
     val playback = jam.playback(metadata?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION, jamChanged)
     volume = if (playback.muted) 0f else replayGainVolume(metadata?.extras?.getFloat("replayGain") ?: 0f)

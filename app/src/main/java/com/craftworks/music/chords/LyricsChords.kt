@@ -5,20 +5,9 @@ import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncType
-import com.craftworks.music.data.providers.media.subsonic.SubsonicStructuredLyrics
 import fr.larriereguichet.chordpro.SyncedLine
 import fr.larriereguichet.chordpro.TimedWord
 import fr.larriereguichet.chordpro.placedChords
-
-/** The language under which Synchordia's Navidrome plugin hands the song's ChordPro sheet. */
-private const val CHORDPRO_LANG = "chordpro"
-
-/** A server's lyrics, the chord sheet among them taken out and joined to each of the others. */
-fun List<SubsonicStructuredLyrics>.toLyricsWithChordSheet(): List<Lyrics> {
-    val (sheets, lyrics) = partition { it.lang == CHORDPRO_LANG }
-    val sheet = sheets.firstOrNull()?.line?.joinToString("\n") { it.value }
-    return lyrics.map { it.toLyrics().copy(chordPro = sheet) }
-}
 
 /**
  * A chord of the sheet, struck at [atMs]. When it is sung on a synced line, [line] is that line's
@@ -34,8 +23,11 @@ data class LyricChord(val chord: String, val atMs: Long, val line: Int? = null, 
 private fun LyricsLine.sungParts(): List<Int> =
     lines.indices.filter { lines[it].role == LyricsRole.MAIN }.ifEmpty { lines.indices.toList() }
 
-/** Whether the line is shown word by word, which it is only when each of its parts has words. */
-private fun LyricsLine.wordSynced(): Boolean = lines.none { it.words.isNullOrEmpty() }
+/**
+ * Whether the line is shown word by word, which it is only when each of its parts has words: the
+ * text its chords' offsets are into (see [shown]).
+ */
+fun LyricsLine.wordSynced(): Boolean = lines.none { it.words.isNullOrEmpty() }
 
 /**
  * The text of the line's [part] as the line shows it, which a chord's offset is into: its words when
@@ -110,33 +102,44 @@ fun Lyrics.withChords(durationMs: Long?, onFailure: (Throwable) -> Unit): Lyrics
 }
 
 /**
- * Whether the line has no words: an interlude, or a passage played between the sung lines. Its
- * first part tells, as Chora draws it.
+ * These lyrics, chosen among those [found], with the chord sheet any of them has: it goes with
+ * whichever win, its lines matched by their words.
  */
-fun LyricsLine.isPassage(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
+fun Lyrics.withChordSheetOf(found: List<Lyrics>): Lyrics = copy(chordPro = found.firstNotNullOfOrNull { it.chordPro })
+
+/**
+ * Whether the line has no words: an interlude, or a passage played between the sung lines, with
+ * its chords. Its first part tells, as Chora draws it.
+ */
+fun LyricsLine.isWordless(): Boolean = lines.isEmpty() || lines[0].text.isEmpty()
 
 /**
  * This chord on the word of the [line] sung as it is struck, over its start: the first when the
- * line's words are not timed.
+ * line's words are not timed, or none of them is sung yet.
  */
 private fun LyricChord.onWordSung(line: LyricsLine): LyricChord {
-    if (!line.wordSynced()) return copy(part = line.sungParts().first(), offset = 0)
-    val (part, word) = line.sungParts()
+    val sung = line.sungParts()
+    val first = copy(part = sung.first(), offset = 0)
+    if (!line.wordSynced()) return first
+    val (part, word) = sung
         .flatMap { part -> line.lines[part].words!!.indices.map { part to it } }
-        .last { (part, word) -> line.lines[part].words!![word].startMs <= atMs }
+        .lastOrNull { (part, word) -> line.lines[part].words!![word].startMs <= atMs } ?: return first
     return copy(part = part, offset = line.lines[part].words!!.take(word).sumOf { it.text.length })
 }
 
-/** When the line's last word is sung, as far as it tells: as it starts when its words are not timed. */
-private fun LyricsLine.lastWordMs(): Int =
-    if (wordSynced()) lines.maxOf { part -> part.words!!.maxOf { it.startMs } } else endMs ?: startMs
+/**
+ * Until when the line's words are sung, as far as it tells: the start of the last of its sung parts'
+ * words when they are timed, else its end, or its start when it has none.
+ */
+private fun LyricsLine.sungUntilMs(): Int =
+    if (wordSynced()) sungParts().maxOf { part -> lines[part].words!!.maxOf { it.startMs } } else endMs ?: startMs
 
 /**
  * These lyrics with [chords] on them, and the chords sung on no line, an intro, a solo, an outro,
  * on the passage they are played in: the line playing when the first of them is struck if it has
  * no words, else a line of their own from then on, which the lyrics follow as they do a sung one.
- * A passage starts once a line's words are sung: a chord struck before its last word, or as it
- * starts, is on that line, on the word sung then.
+ * A passage starts once a line's words are sung (see [sungUntilMs]): a chord struck before, or as
+ * the line starts, is on that line, on the word sung then.
  */
 fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
     if (lines.isEmpty()) return copy(chords = chords)
@@ -158,13 +161,13 @@ fun Lyrics.withPassagesOf(chords: List<LyricChord>): Lyrics {
         val line = lines.getOrNull(playing)
         when {
             chord.line != null -> { passage = null; chord.copy(line = newIndex[chord.line]) }
-            line == null || !line.isPassage() && chord.atMs > line.lastWordMs() -> chord.copy(
+            line == null || !line.isWordless() && chord.atMs > line.sungUntilMs() -> chord.copy(
                 line = passage ?: newLines.size.also {
                     passage = it
                     newLines += LyricsLine(startMs = chord.atMs.toInt(), lines = listOf(Lyric("")))
                 },
             )
-            line.isPassage() -> chord.copy(line = newIndex[playing])
+            line.isWordless() -> chord.copy(line = newIndex[playing])
             else -> chord.onWordSung(line).copy(line = newIndex[playing])
         }
     }

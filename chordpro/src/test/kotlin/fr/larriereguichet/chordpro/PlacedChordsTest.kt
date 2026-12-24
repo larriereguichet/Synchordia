@@ -25,6 +25,31 @@ class PlacedChordsTest {
     }
 
     @Test
+    fun aChordAfterTheSheetLinesLastWordIsStruckAsTheSyncedLineGoesOn() {
+        // the synced line sings a word more: the chord after "moon" falls as it is sung
+        val song = "[G]Under a paper moon[C]"
+        val words = listOf("Under ", "a ", "paper ", "moon ", "again").mapIndexed { i, w -> TimedWord(12_000L + i * 500, w) }
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon again", words = words))
+
+        assertEquals(
+            PlacedChord("C", atMs = 14_000, line = 0, offset = 18),
+            placedChords(song, lyrics, songEndMs = 20_000).last(),
+        )
+    }
+
+    @Test
+    fun aChordAfterAWordAndItsPunctuationIsStruckAsTheNextWordStarts() {
+        val song = "[G]Under a paper moon[C]"
+        val words = listOf("Under ", "a ", "paper ", "moon, ", "again").mapIndexed { i, w -> TimedWord(12_000L + i * 500, w) }
+        val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon, again", words = words))
+
+        assertEquals(
+            PlacedChord("C", atMs = 14_000, line = 0, offset = 18),
+            placedChords(song, lyrics, songEndMs = 20_000).last(),
+        )
+    }
+
+    @Test
     fun anUnsungChordHasNoLine() {
         val song = "[Em]\n[G]Under a paper moon"
         val lyrics = listOf(SyncedLine(startMs = 12_000, text = "Under a paper moon"))

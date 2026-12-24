@@ -61,7 +61,8 @@ import com.craftworks.music.data.repository.LyricsState
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.MediaProviderSettingsManager
-import com.craftworks.music.chords.isPassage
+import com.craftworks.music.chords.isWordless
+import com.craftworks.music.chords.wordSynced
 import com.craftworks.music.ui.playing.lyrics.PassageChords
 import com.craftworks.music.ui.playing.lyrics.SyncedLyricItem
 import com.craftworks.music.ui.playing.lyrics.WordSyncedLyricItem
@@ -277,7 +278,7 @@ fun LyricsView(
 
                         // an interlude's dots fold away once past; a passage's chords stay
                         val previous = (targetIndex - 1).coerceAtLeast(0)
-                        if (lyrics.lines[previous].isPassage() && chordsByLine[previous] == null)
+                        if (lyrics.lines[previous].isWordless() && chordsByLine[previous] == null)
                             finalScrollDelta -= interludeHeight
 
                         state.animateScrollBy(
@@ -427,7 +428,7 @@ fun LyricsView(
                             key = { index, lyric -> "${index}:${lyric.startMs}" }
                         ) { index, lyric ->
                             val alignment = agentAlignment[lyric.agentId] ?: lyricsAlignment
-                            val passage = chordsByLine[index]?.takeIf { lyric.isPassage() }
+                            val passage = chordsByLine[index]?.takeIf { lyric.isWordless() }
                             val seekHere = {
                                 mediaController?.seekTo(lyric.startMs.toLong())
                                 currentPositionLyrics = lyric.startMs
@@ -447,7 +448,7 @@ fun LyricsView(
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
                                     onClick = seekHere
                                 )
-                            } else if (!lyric.lines.any { it.words.isNullOrEmpty() }) {
+                            } else if (lyric.wordSynced()) {
                                 WordSyncedLyricItem(
                                     lyric = lyric,
                                     index = index,

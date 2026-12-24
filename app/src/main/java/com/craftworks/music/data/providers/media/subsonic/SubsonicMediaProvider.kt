@@ -3,7 +3,6 @@ package com.craftworks.music.data.providers.media.subsonic
 import android.content.Context
 import com.craftworks.music.BuildConfig
 import com.craftworks.music.R
-import com.craftworks.music.chords.toLyricsWithChordSheet
 import com.craftworks.music.data.model.AlbumArtistDetailResponse
 import com.craftworks.music.data.model.AlbumArtistInfo
 import com.craftworks.music.data.model.AlbumArtistListSort

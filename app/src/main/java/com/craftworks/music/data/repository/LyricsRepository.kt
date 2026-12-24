@@ -3,6 +3,7 @@ package com.craftworks.music.data.repository
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import androidx.media3.common.MediaMetadata
+import com.craftworks.music.chords.withChordSheetOf
 import com.craftworks.music.chords.withChords
 import com.craftworks.music.data.model.LyricSource
 import com.craftworks.music.data.model.Lyrics
@@ -70,8 +71,7 @@ class LyricsRepository @Inject constructor(
                     val best = results.firstOrNull { it.syncType == SyncType.WORD }
                         ?: results.firstOrNull { it.syncType == SyncType.LINE }
                         ?: results.firstOrNull { it.lines.isNotEmpty() }
-                    // the server's chord sheet goes with whichever lyrics win: its lines are matched by their words
-                    LyricsState.lyrics.value = best?.copy(chordPro = results.firstNotNullOfOrNull { it.chordPro })
+                    LyricsState.lyrics.value = best?.withChordSheetOf(results)
                         ?.withChords(metadata?.durationMs) { Log.w("LyricsRepository", "Chords not timed", it) }
 
                     LyricsState.loading.value = false

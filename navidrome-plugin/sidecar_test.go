@@ -54,7 +54,13 @@ func TestLyricsWithChords(t *testing.T) {
 		},
 		{
 			name: "without access to the library nothing is read",
-			fsys: fstest.MapFS{"0/Song.cho": file(sheet), "Song.cho": file(sheet)},
+			fsys: fstest.MapFS{"0/Song.cho": file(sheet), "0/Song.lrc": file(lrc)},
+			path: "Song.flac",
+		},
+		{
+			name:      "without the track's path nothing is read",
+			fsys:      fstest.MapFS{"1/.cho": file(sheet), "1/.lrc": file(lrc)},
+			libraryID: 1,
 		},
 		{
 			name:      "a sheet larger than Navidrome's cap on lyrics files is not read",

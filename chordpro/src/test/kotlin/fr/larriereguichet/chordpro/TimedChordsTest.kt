@@ -535,6 +535,30 @@ class TimedChordsTest {
     }
 
     @Test
+    fun theShortDirectivesAreTheLongOnes() {
+        val song = """
+            {soc}
+            [C]Sing it low
+            {eoc}
+            {sot}
+            e|---[3]---|
+            {eot}
+            [G]Under a paper moon
+            {chorus}
+        """.trimIndent()
+        val lyrics = listOf(
+            SyncedLine(startMs = 10_000, text = "Sing it low"),
+            SyncedLine(startMs = 14_000, text = "Under a paper moon"),
+            SyncedLine(startMs = 18_000, text = "Sing it low"),
+        )
+
+        assertEquals(
+            listOf(TimedChord("C", 10_000), TimedChord("G", 14_000), TimedChord("C", 18_000)),
+            timedChords(song, lyrics, SONG_END),
+        )
+    }
+
+    @Test
     fun aChorusLeftOpenEndsWhereTheNextSectionStarts() {
         val song = """
             {start_of_chorus}

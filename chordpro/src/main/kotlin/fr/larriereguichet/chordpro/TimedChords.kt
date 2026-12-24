@@ -172,6 +172,9 @@ private fun normalized(text: String) = buildString(text.length) {
 
 private const val APOSTROPHES = "’‘ʼ"
 
+/** Where the letters of a timed word end, as a [WORD] is made: before its punctuation and spaces. */
+private fun String.lettersEnd() = indexOfLast { it.isLetterOrDigit() || it == '\'' || it in APOSTROPHES } + 1
+
 /**
  * The song's lines in the order they are played: the last chorus again at each {chorus}, a grid's
  * lines as beats; no other {directive}, # comment or blank line, nor a section that is not chords,
@@ -185,42 +188,50 @@ private fun sungLines(chordPro: String): List<SongLine> {
     var grid = Grid()
     for (raw in chordPro.lines()) {
         val line = raw.trim()
-        val match = DIRECTIVE.matchEntire(line)
-        val directive = match?.groupValues?.get(1)?.let { SHORT_DIRECTIVES[it] ?: it }
-        val ours = isOurs(match?.groupValues?.get(2).orEmpty())
+        val directive = directiveOf(line)
+        val name = directive?.name
+        val ours = directive?.isOurs() == true
         when {
-            directive == null -> if (line.isNotEmpty() && !line.startsWith("#") && !skipped) {
+            name == null -> if (line.isNotEmpty() && !line.startsWith("#") && !skipped) {
                 val played = if (section == "grid") grid.line(line) else lyricsLine(line)
                 sung += played
                 if (section == "chorus") chorus += played
             }
-            directive.startsWith("start_of_") -> {
-                section = directive.removePrefix("start_of_")
+            name.startsWith("start_of_") -> {
+                section = name.removePrefix("start_of_")
                 skipped = !ours || section in NOT_CHORDS
                 if (skipped) continue
                 if (section == "chorus") chorus = mutableListOf()
                 if (section == "grid") grid = Grid()
             }
             // a mistyped end still ends a section of chords, never a tab
-            directive.startsWith("end_of_") && (directive == "end_of_$section" || !skipped) -> {
+            name.startsWith("end_of_") && (name == "end_of_$section" || !skipped) -> {
                 section = null
                 skipped = false
             }
-            directive == "chorus" && ours -> sung += chorus
+            name == "chorus" && ours -> sung += chorus
         }
     }
     return sung
 }
 
 /**
- * A {directive}: its name, then its -selector, the instrument it is for, then its value:
- * {capo-guitar: 3}.
+ * A {directive}: its [name], the long one for a short one ({soc} is {start_of_chorus}), the
+ * [selector] of the instrument it is for, then its [value]: {capo-guitar: 3}.
  */
-internal val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:\}]+))?(?:\s*[\s:]\s*(.*?))?\s*\}""")
+internal data class Directive(val name: String, val selector: String, val value: String) {
+    /** Whether a guitar plays it: for no instrument, the guitar, or another one negated (piano!). */
+    fun isOurs() =
+        selector.isEmpty() || selector == "guitar" || selector.length > 1 && selector.endsWith("!") && selector != "guitar!"
+}
 
-/** Whether a guitar plays a section with this selector: none, guitar, or another one negated (piano!). */
-internal fun isOurs(selector: String) =
-    selector.isEmpty() || selector == "guitar" || selector.length > 1 && selector.endsWith("!") && selector != "guitar!"
+/** The directive a line of a sheet is, if it is one. */
+internal fun directiveOf(line: String): Directive? =
+    DIRECTIVE.matchEntire(line.trim())?.destructured?.let { (name, selector, value) ->
+        Directive(SHORT_DIRECTIVES[name] ?: name, selector, value)
+    }
+
+private val DIRECTIVE = Regex("""\{\s*(\w+)(?:-([^\s:\}]+))?(?:\s*[\s:]\s*(.*?))?\s*\}""")
 
 private val SHORT_DIRECTIVES = mapOf(
     "soc" to "start_of_chorus", "eoc" to "end_of_chorus",
@@ -342,13 +353,14 @@ private val BAR = Regex(""":?\|\|?[.:]?(?:\d+>?)?""")
 
 /**
  * When the character at [offset] of a synced line is sung: its word's start when the words are
- * timed, else its share of the line until [endMs].
+ * timed, the next word's past its letters, on its punctuation and spaces, as a chord after a word
+ * is struck; else, and past the last word, its share of the line until [endMs].
  */
 private fun timeAt(offset: Int, line: SyncedLine, endMs: Long): Long {
     var wordStart = 0
-    // past the text, as a chord after the last word is, even when that word carries a trailing space
-    if (offset < line.text.length) for (word in line.words) {
-        if (offset < wordStart + word.text.length) return word.startMs
+    for ((k, word) in line.words.withIndex()) {
+        if (offset < wordStart + word.text.lettersEnd()) return word.startMs
+        if (offset < wordStart + word.text.length) return line.words.getOrNull(k + 1)?.startMs ?: break
         wordStart += word.text.length
     }
     if (line.text.isEmpty()) return line.startMs
