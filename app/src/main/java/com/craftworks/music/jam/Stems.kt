@@ -1,6 +1,5 @@
 package com.craftworks.music.jam
 
-import android.net.Uri
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -9,10 +8,13 @@ import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.MusicFolder
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
+import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
+import com.craftworks.music.data.model.mbzRecordingId
+import com.craftworks.music.data.model.mediaSongId
+import com.craftworks.music.data.model.mediaUri
 import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.providers.media.MediaProvider
-import com.craftworks.music.managers.MediaProviderManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,58 +38,52 @@ enum class Backing(val variant: String?) {
  * [recording] this is, by MusicBrainz id. None for silence, or a song whose recording is not known.
  */
 fun Backing.stemOf(recording: String?, stems: List<MediaModel.Song>): MediaModel.Song? {
-    if (recording.isNullOrBlank()) return null
+    if (variant == null || recording.isNullOrBlank()) return null
     return stems.firstOrNull { it.mbzRecordingId == recording && it.comment?.trim() == variant }
 }
 
 /** The backings the song of this [recording] can be played along with: silence, then those [stems] has. */
 fun backingsOf(recording: String?, stems: List<MediaModel.Song>): List<Backing> =
-    Backing.entries.filter { it == Backing.SILENCE || it.stemOf(recording, stems) != null }
+    listOf(Backing.SILENCE) + Backing.entries.filter { it.stemOf(recording, stems) != null }
 
 /** Whether this is the server's library of stems, which Synchordia never browses. */
 fun MusicFolder.isStems(): Boolean = name.equals("Stems", ignoreCase = true)
 
 /**
- * The stems the provider has of a song titled [title]: the songs of its stems library found by that
- * title, each its own titled after it. None without a stems library.
+ * The stems in the provider's [library] of stems of a song titled [title]: those found by that
+ * title, each its own titled after it.
  */
-suspend fun MediaProvider.stemsTitled(title: String): List<MediaModel.Song> {
-    val library = getMusicFolderList().firstOrNull { it.isStems() } ?: return emptyList()
-    return getSongList(
+private suspend fun MediaProvider.stemsTitled(title: String, library: MusicFolder): List<MediaModel.Song> =
+    getSongList(
         MediaQuery.SongListQuery(
             sortBy = SongListSort.NAME, sortOrder = SortOrder.ASC, startIndex = 0,
             searchTerm = title, musicFolderId = listOf(library.id), limit = 20,
         ),
     )
-}
-
-/** The key under which a song's item keeps its MusicBrainz recording id, to find its stems. */
-const val RECORDING_EXTRA = "mbzRecordingId"
-
-/** The song an item of a server plays: the last segment of its media uri, its own id or a stem's. */
-private val MediaItem.playedId: String?
-    get() = localConfiguration?.uri?.takeIf { it.scheme == "media" }?.lastPathSegment
 
 /** Whether the player plays a stem of its song rather than the song. */
 val Player.playsStem: Boolean
-    get() = currentMediaItem?.let { item -> item.playedId?.let { it != item.mediaMetadata.id } } == true
+    get() = currentMediaItem?.run { playedId != null && playedId != mediaMetadata.id } ?: false
+
+/** The song an item of a server plays: its own, or a stem of it. */
+private val MediaItem.playedId: String?
+    get() = localConfiguration?.uri?.mediaSongId
 
 /**
  * Plays the current song from the stem of the [jam]'s backing among [stems], found for it, or from
  * the song itself: the item swapped for one of the same metadata, its lyrics and chords the song's,
  * from the stem's uri, at the same moment.
  */
-fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>) {
+private fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>) {
     val item = currentMediaItem ?: return
     val playing = item.playedId ?: return // a radio, or a file of the device
     val metadata = item.mediaMetadata
     val songId = metadata.id ?: return
-    val wanted = (if (jam.on) jam.backing.stemOf(metadata.extras?.getString(RECORDING_EXTRA), stems)?.id else null) ?: songId
+    val wanted = jam.takeIf { it.on }?.backing?.stemOf(metadata.mbzRecordingId, stems)?.id ?: songId
     if (wanted == playing) return
-    val uri = Uri.Builder().scheme("media").authority(metadata.providerId).appendPath(wanted).build()
     val index = currentMediaItemIndex
     val position = currentPosition
-    replaceMediaItem(index, item.buildUpon().setUri(uri).build())
+    replaceMediaItem(index, item.buildUpon().setUri(mediaUri(metadata.providerId, wanted)).build())
     seekTo(index, position)
 }
 
@@ -99,13 +95,26 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
     private var stems: List<MediaModel.Song> = emptyList()
     private var stemsOf: String? = null
     private var lookup: Job? = null
+    /** A provider's stems library, or none, looked up once: libraries are seldom added. */
+    private var library: Pair<String, MusicFolder?>? = null
+    private var lastSongId: String? = null
 
-    /** Whether the player's item is being swapped for its song's stem or back: the same song. */
-    var swapping = false
-        private set
+    /**
+     * Whether the player turned to [item] for [reason] only as a stem was swapped in for its song, or
+     * the song back: the same song, its lyrics and scrobble kept.
+     */
+    fun isSwap(item: MediaItem?, reason: Int): Boolean {
+        val songId = item?.mediaMetadata?.id
+        val swap = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && songId == lastSongId
+        lastSongId = songId
+        return swap
+    }
 
-    /** Follows the song playing or the [jam] changing: its stems looked up if not yet, then played. */
-    fun update(jam: Jam) {
+    /**
+     * Follows the song playing or the [jam] changing, which [jamChanged] tells: the song's stems
+     * looked up if not yet, then played, at the jam's volume and speed.
+     */
+    fun update(jam: Jam, jamChanged: Boolean) {
         val metadata = player.currentMediaItem?.mediaMetadata ?: return
         val songId = metadata.id
         if (songId != stemsOf) {
@@ -116,28 +125,28 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
         }
         if (jam.on && songId != null && stemsOf == null) {
             stemsOf = songId
+            val recording = metadata.mbzRecordingId
             lookup = scope.launch {
                 val found = runCatching {
                     withContext(Dispatchers.IO) {
-                        MediaProviderManager.getProvider(metadata.providerId ?: "")?.stemsTitled(metadata.title.toString())
+                        val provider = metadata.getProvider() ?: return@withContext emptyList()
+                        val known = library?.takeIf { it.first == provider.id }
+                        val stemsLibrary = if (known != null) known.second else
+                            provider.getMusicFolderList().firstOrNull { it.isStems() }.also { library = provider.id to it }
+                        stemsLibrary?.let { provider.stemsTitled(metadata.title.toString(), it) }.orEmpty()
                     }
                 }.onFailure { Log.w("JamBackings", "No stems looked up", it) }.getOrNull().orEmpty()
                 ensureActive() // cancelled as another song plays: its own lookup answers
                 stems = found
-                JamState.backings.value = backingsOf(metadata.extras?.getString(RECORDING_EXTRA), found)
-                play(JamState.jam.value)
+                JamState.backings.value = backingsOf(recording, found)
+                play(JamState.jam.value, jamChanged = false)
             }
         }
-        play(jam)
+        play(jam, jamChanged)
     }
 
-    private fun play(jam: Jam) {
-        swapping = true
-        try {
-            player.playBacking(jam, stems)
-        } finally {
-            swapping = false
-        }
-        player.applyVolumeAndSpeed(jam, jamChanged = false)
+    private fun play(jam: Jam, jamChanged: Boolean) {
+        player.playBacking(jam, stems)
+        player.applyVolumeAndSpeed(jam, jamChanged)
     }
 }

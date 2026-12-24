@@ -1,6 +1,5 @@
 package com.craftworks.music.data.model
 
-import com.craftworks.music.jam.RECORDING_EXTRA
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -316,11 +315,7 @@ abstract class MediaModel
             return toMediaItem(getProvider())
         }
         fun toMediaItem(provider: MediaProvider?): MediaItem {
-            val mediaUri = Uri.Builder()
-                .scheme("media")
-                .authority(this.providerId)
-                .appendPath(this.id)
-                .build()
+            val mediaUri = mediaUri(this.providerId, this.id)
 
             val mediaMetadata =
                 MediaMetadata.Builder()
@@ -365,7 +360,7 @@ abstract class MediaModel
                             putBoolean(METADATA_KEY_IS_EXPLICIT, this@Song.explicit == true)
                             putString("lyricsArtist", if (this@Song.artists.isNotEmpty()) this@Song.artists[0].name else this@Song.artistName)
                             this@Song.gain?.track?.let{ putFloat("replayGain", it) }
-                            this@Song.mbzRecordingId?.let { putString(RECORDING_EXTRA, it) }
+                            this@Song.mbzRecordingId?.let { putString("mbzRecordingId", it) }
                         }
                     )
                     .build()
@@ -386,6 +381,18 @@ abstract class MediaModel
 
 val MediaMetadata.id: String?
     get() = extras?.getString("id")
+
+/** The MusicBrainz id of the song's recording, which its stems share. */
+val MediaMetadata.mbzRecordingId: String?
+    get() = extras?.getString("mbzRecordingId")
+
+/** The uri of a song of a provider, which the player resolves to its stream as it plays it. */
+fun mediaUri(providerId: String?, songId: String): Uri =
+    Uri.Builder().scheme("media").authority(providerId).appendPath(songId).build()
+
+/** The song a [mediaUri] is of, or none for another uri. */
+val Uri.mediaSongId: String?
+    get() = takeIf { it.scheme == "media" }?.lastPathSegment
 
 val MediaMetadata.providerId: String?
     get() = extras?.getString("providerId")

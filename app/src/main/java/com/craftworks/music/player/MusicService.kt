@@ -1,8 +1,7 @@
 package com.craftworks.music.player
 
-import com.craftworks.music.jam.JamState
 import com.craftworks.music.jam.JamBackings
-import com.craftworks.music.jam.applyVolumeAndSpeed
+import com.craftworks.music.jam.JamState
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -361,10 +360,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
 
         val jamBackings = JamBackings(player, serviceMainScope)
         jamJob = serviceMainScope.launch {
-            JamState.jam.collect {
-                jamBackings.update(it)
-                player.applyVolumeAndSpeed(it, jamChanged = true)
-            }
+            JamState.jam.collect { jamBackings.update(it, jamChanged = true) }
         }
 
         var playerScrobbled = false
@@ -372,11 +368,10 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // a jam's stem swapped in for the song, or back: the same song, its lyrics and scrobble kept
-                if (jamBackings.swapping) return
-                jamBackings.update(JamState.jam.value)
-                // Apply ReplayGain, or a jam
-                player.applyVolumeAndSpeed(JamState.jam.value, jamChanged = false)
-                Log.d("REPLAY GAIN", "Setting the volume to ${player.volume}, a jam's silence or the ReplayGain")
+                if (jamBackings.isSwap(mediaItem, reason)) return
+                // its ReplayGain, or a jam's silence or stem
+                jamBackings.update(JamState.jam.value, jamChanged = false)
+                Log.d("REPLAY GAIN", "Setting the volume to ${player.volume}, a jam's silence or stem, or the ReplayGain")
 
                 playerScrobbled = false
 

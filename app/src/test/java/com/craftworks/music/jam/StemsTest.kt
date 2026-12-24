@@ -28,7 +28,8 @@ class StemsTest {
 
     @Test
     fun silenceHasNoStem() {
-        assertNull(Backing.SILENCE.stemOf("rec-1", stems))
+        // not even a stem of the recording with no variant to tell it
+        assertNull(Backing.SILENCE.stemOf("rec-1", stems + song("untold", recording = "rec-1")))
     }
 
     @Test
