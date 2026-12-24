@@ -28,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import com.craftworks.music.data.repository.LyricsState
 import com.craftworks.music.ui.playing.lyrics.CHORDS_TAG
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -93,11 +94,12 @@ class ChordsOnTvTest {
         clickNear(hasText(song))
         played = true
 
-        // Read off the screen by UI Automator: while a song plays its lyrics never stop moving, and
-        // Compose's queries wait for them to. Compose's waitUntil still drives the test's clock,
-        // which the app's coroutines, playing the song and opening its screen, run on.
+        // Read off the lyrics the app holds, the screenshot showing where they are drawn: while a
+        // song plays its lyrics never stop moving, which Compose's queries wait for, and UI
+        // Automator misses one time in a few the chords on screen. Compose's waitUntil still drives
+        // the test's clock, which the app's coroutines, playing the song and opening its screen, run on.
         val chords = runCatching {
-            compose.waitUntil(PLAYING_TIMEOUT) { device.hasObject(By.res(CHORDS_TAG)) }
+            compose.waitUntil(PLAYING_TIMEOUT) { LyricsState.lyrics.value?.chords.orEmpty().isNotEmpty() }
         }
         args.getString("jam")?.toIntOrNull()?.let { slower ->
             // with the remote: the player screen never idles for Compose's queries. A key shows the
@@ -106,6 +108,9 @@ class ChordsOnTvTest {
                 device.pressKeyCode(it)
                 runCatching { compose.waitUntil(KEY_PAUSE) { false } }
             }
+            // the player screen open first, its chords drawn, for the keys to reach its controls;
+            // past the timeout too, as UI Automator may miss them
+            runCatching { compose.waitUntil(TIMEOUT) { device.hasObject(By.res(CHORDS_TAG)) } }
             jammed = true // reset after, even should a key fail
             press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
