@@ -31,6 +31,9 @@ data class Jam(val on: Boolean = false, val speed: Float = 1f, val backing: Back
     /** Ten percent faster, up to the song's own speed. */
     fun faster(): Jam = copy(speed = step(+1))
 
+    /** The speed in percent of the song's own, as its controls show it. */
+    val percent: Int get() = (speed * 100).roundToInt()
+
     private fun step(by: Int) = ((speed * 10).roundToInt() + by).coerceIn(5, 10) / 10f
 }
 
@@ -54,6 +57,11 @@ fun Jam.playback(radio: Boolean, jamChanged: Boolean, stem: Boolean = false): Ja
 object JamState {
     val jam = MutableStateFlow(Jam())
     val backings = MutableStateFlow(listOf(Backing.SILENCE))
+
+    /** Ends the jam, its speed and backing kept for the next. */
+    fun end() {
+        jam.value = jam.value.copy(on = false)
+    }
 }
 
 /** A song's ReplayGain, [gainDb], as the player's volume, at most full. */

@@ -285,6 +285,10 @@ fun NowPlayingLandscape(
                 }
             }
 
+            // a song's own speed, not a live radio's
+            if (!isRadio)
+                JamControls(iconTextColor, Modifier.fillMaxWidth())
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

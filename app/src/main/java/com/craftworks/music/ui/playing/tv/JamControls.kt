@@ -16,10 +16,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import com.craftworks.music.R
-import com.craftworks.music.jam.Backing
 import com.craftworks.music.jam.Jam
 import com.craftworks.music.jam.JamState
-import kotlin.math.roundToInt
+import com.craftworks.music.ui.playing.label
 
 /**
  * Jam mode, to play along with friends: the song silent, or one of its stems, slowed down by steps
@@ -45,22 +44,14 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
         }
         if (jam.on) {
             OutlinedButton(onClick = { set(jam.slower()) }, modifier = Modifier.semantics { contentDescription = slower }) { Text("−", Modifier.clearAndSetSemantics {}) }
-            Text("${(jam.speed * 100).roundToInt()} %", color = color)
+            Text("${jam.percent} %", color = color)
             OutlinedButton(onClick = { set(jam.faster()) }, modifier = Modifier.semantics { contentDescription = faster }) { Text("+", Modifier.clearAndSetSemantics {}) }
-        }
-        if (jam.on && backings.size > 1) {
-            // one button turning through the song's backings, which keeps the remote's focus
-            OutlinedButton(onClick = { set(jam.nextBacking(backings)) }) {
-                Text(stringResource(jam.backingIn(backings).label) + " ▸")
+            if (backings.size > 1) {
+                // one button turning through the song's backings, which keeps the remote's focus
+                OutlinedButton(onClick = { set(jam.nextBacking(backings)) }) {
+                    Text(stringResource(jam.backingIn(backings).label) + " ▸")
+                }
             }
         }
     }
 }
-
-/** What a backing is called on its button. */
-private val Backing.label: Int
-    get() = when (this) {
-        Backing.SILENCE -> R.string.jam_silence
-        Backing.NO_GUITAR -> R.string.jam_no_guitar
-        Backing.GUITAR_ONLY -> R.string.jam_guitar_only
-    }

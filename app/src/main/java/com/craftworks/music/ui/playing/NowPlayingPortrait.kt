@@ -432,6 +432,10 @@ fun NowPlayingPortrait(
                         RepeatButton(player, iconTextColor, Modifier.size(24.dp))
                     }
                 }
+
+                // a song's own speed, not a live radio's
+                if (!isRadio)
+                    JamControls(iconTextColor, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
             }
         }
 

@@ -106,6 +106,7 @@ import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.rememberDrawerState
+import com.craftworks.music.jam.JamState
 import com.craftworks.music.data.BottomNavItem
 import com.craftworks.music.data.model.ProviderFeature
 import com.craftworks.music.data.model.Screen
@@ -294,6 +295,8 @@ class MainActivity : ComponentActivity() {
                                             backCallback.isEnabled  = true
                                             Log.d("NOW-PLAYING", "KeepScreenOn: True")
                                         } else {
+                                            // its controls out of sight, as the player is folded away
+                                            JamState.end()
                                             currentView.keepScreenOn = false
                                             backCallback.isEnabled = false
                                             Log.d("NOW-PLAYING", "KeepScreenOn: False")
