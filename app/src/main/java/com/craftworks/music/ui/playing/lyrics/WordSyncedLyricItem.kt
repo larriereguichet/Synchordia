@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +46,7 @@ import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.data.model.SyncedWord
 import com.craftworks.music.ui.playing.NowPlayingAlignment
+import com.craftworks.music.ui.playing.blurBy
 import com.craftworks.music.ui.playing.calculateLyricBlur
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -62,7 +61,8 @@ fun WordSyncedLyricItem(
     useWordBounce: Boolean,
     /** The speed the song plays at, which the words' wipe follows. */
     playbackSpeed: Float = 1f,
-    visibleItemsInfo: List<LazyListItemInfo>,
+    /** Whether the current line shows: lines blur around it only then. */
+    currentVisible: Boolean,
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
@@ -77,7 +77,7 @@ fun WordSyncedLyricItem(
 
     val lyricBlur: Dp by animateDpAsState(
         targetValue = if (useBlur && !isCurrentLyric) calculateLyricBlur(
-            index, currentLyricIndex, visibleItemsInfo
+            index, currentLyricIndex, currentVisible
         ) else 0.dp,
         label = "Lyric Blur",
         animationSpec = tween(lyricsAnimationSpeed, 0, FastOutSlowInEasing)
@@ -134,8 +134,8 @@ fun WordSyncedLyricItem(
                         NowPlayingAlignment.CENTER -> TransformOrigin(0.5f, 0.5f)
                         NowPlayingAlignment.RIGHT -> TransformOrigin(1f, 0.5f)
                     }
+                    blurBy(lyricBlur)
                 }
-                .blur(lyricBlur)
                 .clickable {
                     onClick()
                 },

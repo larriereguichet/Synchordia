@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -28,6 +28,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -39,7 +40,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -129,7 +133,8 @@ fun LyricsView(
 
     val state = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val visibleItemsInfo by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo } }
+    // whether the current line shows, which alone the lines' blur needs
+    val currentVisible by state.rememberShowing { currentLyricIndex.intValue }
 
     var scrollOffset = dpToPx(128)
     val interludeHeight = dpToPx(48)
@@ -457,7 +462,7 @@ fun LyricsView(
                                     useBlur = useBlur,
                                     useWordBounce = lyricsWordBounce,
                                     playbackSpeed = playbackSpeed,
-                                    visibleItemsInfo = visibleItemsInfo,
+                                    currentVisible = currentVisible,
                                     color = color,
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
                                     lyricsAlignment = alignment,
@@ -470,7 +475,7 @@ fun LyricsView(
                                     index = index,
                                     currentLyricIndex = currentLyricIndex.intValue,
                                     useBlur = useBlur,
-                                    visibleItemsInfo = visibleItemsInfo,
+                                    currentVisible = currentVisible,
                                     color = color,
                                     lyricsAnimationSpeed = lyricsAnimationSpeed,
                                     lyricsAlignment = alignment,
@@ -553,14 +558,32 @@ fun LyricsView(
     }
 }
 
+/**
+ * A blur of [radius] on the layer, as Modifier.blur's, the layer clipped, but read as the layer is
+ * drawn: a line blurring in and out is not composed again at each frame.
+ */
+fun GraphicsLayerScope.blurBy(radius: Dp) {
+    val px = radius.toPx()
+    renderEffect = if (px > 0f) BlurEffect(px, px, TileMode.Clamp) else null
+    clip = true
+}
+
+/**
+ * Whether the item at [index] shows in the list: it alone read by the items, not the visible items,
+ * a new list at each frame of a scroll, which would compose every item again.
+ */
+@Composable
+fun LazyListState.rememberShowing(index: () -> Int): State<Boolean> =
+    remember(this) { derivedStateOf { layoutInfo.visibleItemsInfo.any { it.index == index() } } }
+
 @Stable
 fun calculateLyricBlur(
     index: Int,
     currentLyricIndex: Int,
-    visibleItemsInfo: List<LazyListItemInfo>
+    currentVisible: Boolean,
 ): Dp {
     return when {
-        index == currentLyricIndex || !visibleItemsInfo.any { it.index == currentLyricIndex } -> 0.dp
+        index == currentLyricIndex || !currentVisible -> 0.dp
         else -> minOf(abs(currentLyricIndex - index).toFloat(), 8f).dp
     }
 }

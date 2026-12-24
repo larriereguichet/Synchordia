@@ -49,19 +49,19 @@ class ChordsScreenshotTest {
     fun lineSyncedLyrics() = capture {
         SyncedLyricItem(
             lyric = LyricsLine(startMs = 0, endMs = 4_000, lines = listOf(Lyric("Under a paper moon"))),
-            index = 0, currentLyricIndex = 0, useBlur = false, visibleItemsInfo = emptyList(),
+            index = 0, currentLyricIndex = 0, useBlur = false, currentVisible = true,
             color = Color.White, lyricsAlignment = NowPlayingAlignment.LEFT, chords = chords,
         )
         SyncedLyricItem(
             lyric = LyricsLine(startMs = 0, endMs = 4_000, lines = listOf(Lyric("Paper moon"))),
-            index = 0, currentLyricIndex = 0, useBlur = false, visibleItemsInfo = emptyList(),
+            index = 0, currentLyricIndex = 0, useBlur = false, currentVisible = true,
             color = Color.White, lyricsAlignment = NowPlayingAlignment.CENTER,
             // a chord name wider than its syllable
             chords = listOf(chord("Cmaj7", 2), chord("G", 6)),
         )
         SyncedLyricItem(
             lyric = LyricsLine(startMs = 0, endMs = 4_000, lines = listOf(Lyric("Hey you"))),
-            index = 0, currentLyricIndex = 0, useBlur = false, visibleItemsInfo = emptyList(),
+            index = 0, currentLyricIndex = 0, useBlur = false, currentVisible = true,
             color = Color.White, lyricsAlignment = NowPlayingAlignment.RIGHT,
             // a wide chord on the last, short word, which must stay on screen
             chords = listOf(chord("Em", 0), chord("Cadd9/E", 4)),
@@ -74,7 +74,7 @@ class ChordsScreenshotTest {
         WordSyncedLyricItem(
             lyric = LyricsLine(startMs = 0, endMs = 4_000, lines = listOf(Lyric("Under a paper moon", words))),
             index = 0, currentLyricIndex = 0, currentPosition = 0, useBlur = false, useWordBounce = false,
-            visibleItemsInfo = emptyList(), color = Color.White, lyricsAlignment = NowPlayingAlignment.LEFT,
+            currentVisible = true, color = Color.White, lyricsAlignment = NowPlayingAlignment.LEFT,
             chords = chords,
         )
     }

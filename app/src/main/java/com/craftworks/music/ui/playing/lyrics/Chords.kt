@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -63,7 +66,9 @@ fun PassageChords(
             .padding(vertical = 12.dp)
             .heightIn(min = 48.dp)
             .testTag(CHORDS_TAG)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            // its fading drawn: the passage not composed again at each frame of it
+            .graphicsLayer { this.alpha = alpha },
         horizontalArrangement = Arrangement.spacedBy(24.dp, when (alignment) {
             NowPlayingAlignment.LEFT -> Alignment.Start
             NowPlayingAlignment.CENTER -> Alignment.CenterHorizontally
@@ -75,7 +80,7 @@ fun PassageChords(
                 text = chord.chord,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = color.copy(alpha = if (i == playing) alpha else alpha * 0.5f),
+                color = color.copy(alpha = if (i == playing) 1f else 0.5f),
             )
         }
     }
@@ -150,13 +155,16 @@ fun ChordedLine(
 /** The least room between two chords. */
 private val CHORD_GAP = 12.dp
 
-/** [text] with [chords] over the words they fall on, wrapping between words as a line's text does. */
+/**
+ * [text] with [chords] over the words they fall on, wrapping between words as a line's text does,
+ * its [textColor] read as it is drawn.
+ */
 @Composable
 fun ChordedText(
     text: String,
     chords: List<LyricChord>,
     style: TextStyle,
-    textColor: Color,
+    textColor: ColorProducer,
     chordColor: Color,
     alignment: NowPlayingAlignment,
 ) {
@@ -164,8 +172,9 @@ fun ChordedText(
     val pieces = remember(words) { words.flatten() }
     val endsWord = remember(words) { words.flatMap { word -> word.indices.map { it == word.lastIndex } } }
     val over = remember(pieces, chords) { chordsOver(pieces, chords) }
+    val pieceStyle = remember(style) { style.copy(fontWeight = FontWeight.SemiBold) }
     ChordedLine(over, endsWord, chordColor, alignment) {
-        Text(text = pieces[it], style = style, fontWeight = FontWeight.SemiBold, color = textColor)
+        BasicText(text = pieces[it], style = pieceStyle, color = textColor)
     }
 }
 

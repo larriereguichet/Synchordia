@@ -14,16 +14,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +33,7 @@ import com.craftworks.music.chords.LyricChord
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.LyricsRole
 import com.craftworks.music.ui.playing.NowPlayingAlignment
+import com.craftworks.music.ui.playing.blurBy
 import com.craftworks.music.ui.playing.calculateLyricBlur
 
 @Composable
@@ -42,7 +42,8 @@ fun SyncedLyricItem(
     index: Int,
     currentLyricIndex: Int,
     useBlur: Boolean,
-    visibleItemsInfo: List<LazyListItemInfo>,
+    /** Whether the current line shows: lines blur around it only then. */
+    currentVisible: Boolean,
     color: Color,
     lyricsAnimationSpeed: Int = 1200,
     lyricsAlignment: NowPlayingAlignment,
@@ -58,7 +59,7 @@ fun SyncedLyricItem(
 
     val lyricBlur: Dp by animateDpAsState(
         targetValue = if (useBlur && index != currentLyricIndex) calculateLyricBlur(
-            index, currentLyricIndex, visibleItemsInfo
+            index, currentLyricIndex, currentVisible
         ) else 0.dp,
         label = "Lyric Blur",
         animationSpec = tween(lyricsAnimationSpeed / 2, 0, FastOutSlowInEasing)
@@ -110,8 +111,8 @@ fun SyncedLyricItem(
                         NowPlayingAlignment.CENTER -> TransformOrigin(0.5f, 0.5f)
                         NowPlayingAlignment.RIGHT -> TransformOrigin(1f, 0.5f)
                     }
+                    blurBy(lyricBlur)
                 }
-                .blur(lyricBlur)
                 .clickable {
                     onClick()
                 },
@@ -121,22 +122,26 @@ fun SyncedLyricItem(
                 val isMain = line.role == LyricsRole.MAIN
                 val style = if (isMain || !lyric.lines.any { it.role == LyricsRole.MAIN }) MaterialTheme.typography.headlineMediumEmphasized
                     else MaterialTheme.typography.titleLargeEmphasized
-                val textColor = color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f)
+                // its opacity read as it is drawn: the line not composed again at each frame of its fading
+                val textColor = ColorProducer { color.copy(alpha = if (isMain) lyricAlpha else lyricAlpha * 0.65f) }
                 val onPart = remember(chords, part) { chords?.filter { it.part == part }.orEmpty() }
 
                 if (onPart.isNotEmpty()) {
                     ChordedText(line.text, onPart, style, textColor, color, lyricsAlignment)
-                } else Text(
+                } else BasicText(
                     text = line.text,
-                    style = style,
-                    fontWeight = FontWeight.SemiBold,
+                    style = remember(style, lyricsAlignment) {
+                        style.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = when (lyricsAlignment) {
+                                NowPlayingAlignment.LEFT -> TextAlign.Start
+                                NowPlayingAlignment.CENTER -> TextAlign.Center
+                                NowPlayingAlignment.RIGHT -> TextAlign.End
+                            },
+                        )
+                    },
                     color = textColor,
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = when (lyricsAlignment) {
-                        NowPlayingAlignment.LEFT -> TextAlign.Start
-                        NowPlayingAlignment.CENTER -> TextAlign.Center
-                        NowPlayingAlignment.RIGHT -> TextAlign.End
-                    }
                 )
             }
         }
