@@ -12,9 +12,18 @@ import kotlin.math.roundToInt
  * song plays as it is.
  */
 data class Jam(val on: Boolean = false, val speed: Float = 1f, val backing: Backing = Backing.SILENCE) {
-    /** The backing after this one among [backings], the song's, back to the first after the last. */
+    /**
+     * The backing after the one playing among [backings], the song's (see [backingIn]), back to the
+     * first after the last.
+     */
     fun nextBacking(backings: List<Backing>): Jam =
-        copy(backing = backings.getOrNull(backings.indexOf(backing) + 1) ?: backings.firstOrNull() ?: Backing.SILENCE)
+        copy(backing = backings.getOrNull(backings.indexOf(backingIn(backings)) + 1) ?: backings.firstOrNull() ?: Backing.SILENCE)
+
+    /**
+     * The backing playing among [backings], the song's: the chosen one, silence when the song has no
+     * stem for it, the choice kept for the songs after.
+     */
+    fun backingIn(backings: List<Backing>): Backing = backing.takeIf { it in backings } ?: Backing.SILENCE
 
     /** Ten percent slower, down to half speed. */
     fun slower(): Jam = copy(speed = step(-1))

@@ -1,5 +1,6 @@
 package com.craftworks.music.jam
 
+import android.net.Uri
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -15,6 +16,7 @@ import com.craftworks.music.data.model.mediaSongId
 import com.craftworks.music.data.model.mediaUri
 import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.providers.media.MediaProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,16 +76,18 @@ private val MediaItem.playedId: String?
  * the song itself: the item swapped for one of the same metadata, its lyrics and chords the song's,
  * from the stem's uri, at the same moment.
  */
-private fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>) {
+private fun Player.playBacking(jam: Jam, stems: List<MediaModel.Song>, swapping: (Uri) -> Unit) {
     val item = currentMediaItem ?: return
     val playing = item.playedId ?: return // a radio, or a file of the device
     val metadata = item.mediaMetadata
     val songId = metadata.id ?: return
     val wanted = jam.takeIf { it.on }?.backing?.stemOf(metadata.mbzRecordingId, stems)?.id ?: songId
     if (wanted == playing) return
+    val uri = mediaUri(metadata.providerId, wanted)
+    swapping(uri)
     val index = currentMediaItemIndex
     val position = currentPosition
-    replaceMediaItem(index, item.buildUpon().setUri(mediaUri(metadata.providerId, wanted)).build())
+    replaceMediaItem(index, item.buildUpon().setUri(uri).build())
     seekTo(index, position)
 }
 
@@ -95,18 +99,19 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
     private var stems: List<MediaModel.Song> = emptyList()
     private var stemsOf: String? = null
     private var lookup: Job? = null
-    /** A provider's stems library, or none, looked up once: libraries are seldom added. */
-    private var library: Pair<String, MusicFolder?>? = null
-    private var lastSongId: String? = null
+    /** A provider's stems library, looked up until it is found: libraries are seldom removed. */
+    @Volatile
+    private var library: Pair<String, MusicFolder>? = null
+    /** The uri the item was last swapped to, until the player turns to it: told whenever it does. */
+    private var swappedTo: Uri? = null
 
     /**
-     * Whether the player turned to [item] for [reason] only as a stem was swapped in for its song, or
-     * the song back: the same song, its lyrics and scrobble kept.
+     * Whether the player turned to [item] only as a stem was swapped in for its song, or the song
+     * back: the same song, its lyrics and scrobble kept.
      */
-    fun isSwap(item: MediaItem?, reason: Int): Boolean {
-        val songId = item?.mediaMetadata?.id
-        val swap = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && songId == lastSongId
-        lastSongId = songId
+    fun isSwap(item: MediaItem?): Boolean {
+        val swap = swappedTo != null && item?.localConfiguration?.uri == swappedTo
+        swappedTo = null
         return swap
     }
 
@@ -130,12 +135,15 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
                 val found = runCatching {
                     withContext(Dispatchers.IO) {
                         val provider = metadata.getProvider() ?: return@withContext emptyList()
-                        val known = library?.takeIf { it.first == provider.id }
-                        val stemsLibrary = if (known != null) known.second else
-                            provider.getMusicFolderList().firstOrNull { it.isStems() }.also { library = provider.id to it }
-                        stemsLibrary?.let { provider.stemsTitled(metadata.title.toString(), it) }.orEmpty()
+                        val title = metadata.title?.toString() ?: return@withContext emptyList()
+                        val stemsLibrary = library?.takeIf { it.first == provider.id }?.second
+                            ?: provider.getMusicFolderList().firstOrNull { it.isStems() }?.also { library = provider.id to it }
+                        stemsLibrary?.let { provider.stemsTitled(title, it) }.orEmpty()
                     }
-                }.onFailure { Log.w("JamBackings", "No stems looked up", it) }.getOrNull().orEmpty()
+                }.onFailure {
+                    Log.w("JamBackings", "No stems looked up", it)
+                    if (it !is CancellationException) stemsOf = null // looked up again as the jam changes
+                }.getOrNull().orEmpty()
                 ensureActive() // cancelled as another song plays: its own lookup answers
                 stems = found
                 JamState.backings.value = backingsOf(recording, found)
@@ -146,7 +154,7 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
     }
 
     private fun play(jam: Jam, jamChanged: Boolean) {
-        player.playBacking(jam, stems)
+        player.playBacking(jam, stems) { swappedTo = it }
         player.applyVolumeAndSpeed(jam, jamChanged)
     }
 }

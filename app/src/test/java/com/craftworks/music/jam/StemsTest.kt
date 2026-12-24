@@ -53,7 +53,16 @@ class StemsTest {
         val backings = listOf(Backing.SILENCE, Backing.NO_GUITAR, Backing.GUITAR_ONLY)
         assertEquals(Backing.NO_GUITAR, Jam(on = true).nextBacking(backings).backing)
         assertEquals(Backing.SILENCE, Jam(on = true, backing = Backing.GUITAR_ONLY).nextBacking(backings).backing)
-        // a backing the song has no stem for, chosen on the song before
-        assertEquals(Backing.SILENCE, Jam(on = true, backing = Backing.NO_GUITAR).nextBacking(listOf(Backing.SILENCE)).backing)
+        // a backing the song has no stem for, chosen on the song before: from silence, as it plays
+        val guitarOnly = listOf(Backing.SILENCE, Backing.GUITAR_ONLY)
+        assertEquals(Backing.GUITAR_ONLY, Jam(on = true, backing = Backing.NO_GUITAR).nextBacking(guitarOnly).backing)
+    }
+
+    @Test
+    fun aBackingTheSongHasNoStemForPlaysAsSilence() {
+        // kept for the songs after, which may have it
+        val jam = Jam(on = true, backing = Backing.NO_GUITAR)
+        assertEquals(Backing.SILENCE, jam.backingIn(listOf(Backing.SILENCE, Backing.GUITAR_ONLY)))
+        assertEquals(Backing.NO_GUITAR, jam.backingIn(listOf(Backing.SILENCE, Backing.NO_GUITAR)))
     }
 }

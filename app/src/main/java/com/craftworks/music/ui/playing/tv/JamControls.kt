@@ -51,7 +51,7 @@ fun JamControls(color: Color, modifier: Modifier = Modifier) {
         if (jam.on && backings.size > 1) {
             // one button turning through the song's backings, which keeps the remote's focus
             OutlinedButton(onClick = { set(jam.nextBacking(backings)) }) {
-                Text(stringResource(jam.backing.label) + " ▸")
+                Text(stringResource(jam.backingIn(backings).label) + " ▸")
             }
         }
     }

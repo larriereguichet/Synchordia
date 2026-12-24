@@ -368,7 +368,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // a jam's stem swapped in for the song, or back: the same song, its lyrics and scrobble kept
-                if (jamBackings.isSwap(mediaItem, reason)) return
+                if (jamBackings.isSwap(mediaItem)) return
                 // its ReplayGain, or a jam's silence or stem
                 jamBackings.update(JamState.jam.value, jamChanged = false)
                 Log.d("REPLAY GAIN", "Setting the volume to ${player.volume}, a jam's silence or stem, or the ReplayGain")
