@@ -110,30 +110,30 @@ class ChordsOnTvTest {
             press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
             repeat(slower) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+            val backing = args.getString("backing")?.toIntOrNull()
+            if (backing != null) {
+                // right of +, the backing button, there once the song's stems are found; pressed
+                // before the controls hide, which they do after a few idle seconds
+                runCatching { compose.waitUntil(TIMEOUT) { JamState.backings.value.size > 1 } }
+                press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+                repeat(backing) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+            }
             runCatching { compose.waitUntil(SETTLE) { false } }
             var volume = -1f
             var speed = -1f
+            var stem = false
             instrumentation.runOnMainSync {
                 ChoraMediaLibraryService.getInstance()?.player?.let {
                     volume = it.volume
                     speed = it.playbackParameters.speed
+                    stem = it.playsStem
                 }
             }
-            assertEquals(0f, volume, 0f)
             assertEquals(maxOf(0.5f, 1f - slower / 10f), speed, 0.001f)
-            args.getString("backing")?.toIntOrNull()?.let { presses ->
-                // right of +, the backing button, there once the song's stems are found
-                press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
-                repeat(presses) { press(KeyEvent.KEYCODE_DPAD_CENTER) }
-                runCatching { compose.waitUntil(SETTLE) { false } }
-                var stem = false
-                instrumentation.runOnMainSync {
-                    ChoraMediaLibraryService.getInstance()?.player?.let {
-                        stem = it.playsStem
-                        volume = it.volume
-                    }
-                }
-                assertTrue("no stem plays after $presses presses on the backing", stem)
+            if (backing == null) {
+                assertEquals(0f, volume, 0f)
+            } else {
+                assertTrue("no stem plays after $backing presses on the backing: ${JamState.jam.value}, backings ${JamState.backings.value}", stem)
                 assertEquals(1f, volume, 0f)
             }
         }
