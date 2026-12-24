@@ -59,7 +59,8 @@ private suspend fun MediaProvider.stemsTitled(title: String, library: MusicFolde
     getSongList(
         MediaQuery.SongListQuery(
             sortBy = SongListSort.NAME, sortOrder = SortOrder.ASC, startIndex = 0,
-            searchTerm = title, musicFolderId = listOf(library.id), limit = 20,
+            // enough for a short title found in many others, the stems told apart by their recording after
+            searchTerm = title, musicFolderId = listOf(library.id), limit = 200,
         ),
     )
 
@@ -141,8 +142,9 @@ class JamBackings(private val player: Player, private val scope: CoroutineScope)
                         stemsLibrary?.let { provider.stemsTitled(title, it) }.orEmpty()
                     }
                 }.onFailure {
+                    if (it is CancellationException) return@onFailure // another song plays
                     Log.w("JamBackings", "No stems looked up", it)
-                    if (it !is CancellationException) stemsOf = null // looked up again as the jam changes
+                    stemsOf = null // looked up again as the jam changes
                 }.getOrNull().orEmpty()
                 ensureActive() // cancelled as another song plays: its own lookup answers
                 stems = found
